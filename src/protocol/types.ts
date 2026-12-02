@@ -1,11 +1,11 @@
-import { ConnectionRequestBuffer } from "./connection-request-writer"
-import { ConnectionResponseBuffer } from "./connection-response-reader"
+import { Writer } from "./writer"
+import { Reader } from "./reader"
 import { DataTypeOid, DataTypeOids } from "./constants"
 
 type BindValidator = (value: unknown) => boolean
-type BindWriter = (request: ConnectionRequestBuffer, value: any) => void
+type BindWriter = (request: Writer, value: any) => void
 type FieldReader = (
-    response: ConnectionResponseBuffer,
+    response: Reader,
     fieldLength: number,
     int8toBigint: boolean
 ) => unknown

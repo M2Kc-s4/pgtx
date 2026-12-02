@@ -1,6 +1,7 @@
 import { Connection } from "./connection"
 import { PostgresError } from "./error"
-import { DataTypeOid } from "./protocol/constants"
+import { Reader } from "./protocol/reader"
+import { DataTypeOid, ResponseType } from "./protocol/constants"
 
 export type Branded<T, Brand> = T & {__brand: Brand}
 
@@ -11,12 +12,15 @@ export type ClauseStrategyParams = {
     args: any[],
 }
 
+export type Row = Record<string, any>
 
-export type ColumnDescription = {
-    name: string
-    typeOID: DataTypeOid
+export type Waiter = {
+    resolve: (conn: Connection) => void
+    reject: (err: PostgresError) => void
 }
 
+
+// handlers
 export type ConnectionEvent = "error" | "notice" | "notify" | "query" | "close"
 
 export type ErrorHandler = (error: PostgresError) => void
@@ -34,6 +38,7 @@ export type Handlers = {
 }
 
 
+// config
 export type SSLMode = 'disable' | 'prefer' | 'require'
 
 export type LogLevel = "none" | "error" | "notice" | "query"
@@ -64,16 +69,6 @@ export type ConnectionConfig = {
     caPath?: string
 }
 
-export type ParameterDescription = DataTypeOid[]
-
-export type StatementMeta = {
-    statement: string
-    columns: ColumnDescription[],
-    parameters: ParameterDescription
-}
-
-
-
 export type PoolPartialConfig = ConnectionPartialConfig &  {
     max?: number
     defaultHandlers?: Partial<Handlers>
@@ -85,15 +80,28 @@ export type PoolConfig = ConnectionPartialConfig & {
 }
 
 
-export type Waiter = {
-    resolve: (conn: Connection) => void
-    reject: (err: PostgresError) => void
+// protocol
+export type ColumnDescription = {
+    name: string
+    typeOID: DataTypeOid
+}
+
+export type ParameterDescription = DataTypeOid[]
+
+export type StatementMeta = {
+    statement: string
+    columns: ColumnDescription[],
+    parameters: ParameterDescription
+}
+
+export type ResponsePacket = {
+    type:   ResponseType
+    length: number
+    reader: Reader
 }
 
 
-export type Row = Record<string, any>
-
-
+// extended types
 export type PgPoint = { x: number, y: number }
 export type PgLine = { a: number, b: number, c: number }
 export type PgLineSegment = { a: PgPoint, b: PgPoint }

@@ -7,19 +7,11 @@ import { handlers } from "./types"
 const POSTGRES_EPOCH = Date.UTC(2000, 0, 1)
 
 
-export class ConnectionRequestBuffer {
-    private constructor(
-        private buffer: Buffer,
-        private offset = 0,
-        private lastRequestLenByteOffset = 0,
-        private _markedCaret: number = 0
-    ) {}
-
-    
-    static new(capacity: number) {
-        return new ConnectionRequestBuffer(Buffer.allocUnsafe(capacity))
-    }
-
+export class Writer {
+    private buffer = Buffer.allocUnsafe(65536)
+    private offset = 0
+    private lastRequestLenByteOffset = 0
+    private _markedCaret = 0
 
     get isEmpty() {
         return !this.buffer.length
@@ -28,7 +20,6 @@ export class ConnectionRequestBuffer {
     get hasMore() {
         return !!this.buffer.length
     }
-
 
     mark() {
         this._markedCaret = this.offset
@@ -594,7 +585,7 @@ export class ConnectionRequestBuffer {
     writeBinaryInet(value: string, isCidr: boolean = false) {
         const [addr, prefixStr] = value.split('/')
         const isIPv6 = addr.includes(':')
-        const family = isIPv6 ? ConnectionRequestBuffer.PGSQL_AF_INET6 : ConnectionRequestBuffer.PGSQL_AF_INET
+        const family = isIPv6 ? Writer.PGSQL_AF_INET6 : Writer.PGSQL_AF_INET
         const addrBytes = isIPv6 ? this.ipv6ToBytes(addr) : this.ipv4ToBytes(addr)
         const bits = prefixStr !== undefined ? parseInt(prefixStr, 10) : (isIPv6 ? 128 : 32)
 

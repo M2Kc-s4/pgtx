@@ -219,8 +219,8 @@ export class Pool {
 
         this.acquire()
             .tap(conn => {
-                conn['_streamWithController']<T>(templates, params, controller)
                 this.release(conn) 
+                conn['_executeStream']<T>(templates, params, controller)
             })
             .catch(err => {
                 controller.error(err)

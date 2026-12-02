@@ -1,4 +1,4 @@
-import { AuthenticationCode, DataTypeOid, DataTypeOids, INT4Length, ResponseType, TransactionStatus } from "./constants"
+import { AuthenticationCode, DataTypeOid, INT4Length, ResponseType, TransactionStatus } from "./constants"
 import { ColumnDescription, ParameterDescription } from "../types"
 import { PostgresError } from "../error"
 import { handlers } from "./types"
@@ -6,7 +6,7 @@ import { handlers } from "./types"
 const POSTGRES_EPOCH_MS = 946684800000
 
 
-export class ConnectionResponseBuffer {
+export class Reader {
     private caret = 0
 
     private constructor(
@@ -15,7 +15,7 @@ export class ConnectionResponseBuffer {
 
     
     static from(buffer: Buffer) {
-        return new ConnectionResponseBuffer(buffer)
+        return new Reader(buffer)
     }
 
     
