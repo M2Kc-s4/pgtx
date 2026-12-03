@@ -1,9 +1,17 @@
 import { Future, Resolvers } from "fluent-future";
-import { ColumnDescription, Row, StatementMeta } from "./types";
 import { ErrQueryTimeout, PostgresError } from "./error";
+import { Row, Statement } from "./protocol/types";
+import { EMPTY_ARRAY } from "./protocol/constants";
 
 
-export abstract class Query {
+let counter = 0
+
+function nextStatement() {
+    return `s-${counter++}`
+}
+
+
+export abstract class Request {
     protected _timer?: NodeJS.Timeout
     
     constructor(timeout: number) {
@@ -14,42 +22,54 @@ export abstract class Query {
 
 
     abstract error(cause: PostgresError): void
-
-    abstract complete(...args: any[]): void
+    abstract complete(): void
 }
 
 
-export class ParseQuery extends Query {
+export class ParseRequest extends Request {
+    stmt: Statement
+    resolvers = Future.withResolvers<Statement, PostgresError>()
+
     constructor(
-        public text: string,
-        public meta: StatementMeta,
-        public resolvers: Resolvers<Future<StatementMeta, PostgresError>>,
+        text: string,
         timeout: number
     )  {
         super(timeout)
+        this.stmt = {
+            text,
+            name: nextStatement(),
+            columns: EMPTY_ARRAY,
+            parameters: EMPTY_ARRAY
+        }
     }    
     
-    error(cause: PostgresError) {
+    override error(cause: PostgresError) {
         clearTimeout(this._timer)
         this.resolvers.reject(cause)
     }
 
 
-    complete() {
+    override complete() {
         clearTimeout(this._timer)
-        this.resolvers.resolve(this.meta)
+        this.resolvers.resolve(this.stmt)
     }
 }
 
+export abstract class Query<T> extends Request {
+    abstract args: unknown[]
+    abstract stmt: Statement
 
-export class CollectQuery<T extends Row> extends Query {
+    abstract push(value: T): void
+}
+
+
+export class CollectQuery<T extends Row> extends Query<T> {
     private _rows: T[] = []
+    resolvers = Future.withResolvers<T[], PostgresError>()
 
     constructor(
-        public text: string,
+        public stmt: Statement,
         public args: unknown[],
-        public meta: StatementMeta,
-        public resolvers: Resolvers<Future<T[], PostgresError>>,
         timeout: number,
     )  {
         super(timeout)
@@ -74,16 +94,18 @@ export class CollectQuery<T extends Row> extends Query {
 }
 
 
-export class ExecuteQuery extends Query {
+export class ExecuteQuery extends Query<void> {
+    resolvers = Future.withResolvers<void, PostgresError>()
+
     constructor(
-        public text: string,
+        public stmt: Statement,
         public args: unknown[],
-        public meta: StatementMeta,
-        public resolvers: Resolvers<Future<void, PostgresError>>,
         timeout: number,
     ) {
         super(timeout)
     }
+
+    push() {}
 
     error(cause: PostgresError) {
         clearTimeout(this._timer)
@@ -98,11 +120,10 @@ export class ExecuteQuery extends Query {
 }
 
 
-export class StreamQuery<T> extends Query {
+export class StreamQuery<T> extends Query<T> {
     constructor(
-        public text: string,
+        public stmt: Statement,
         public args: unknown[],
-        public meta: StatementMeta,
         public controller: ReadableStreamDefaultController<T>,
         timeout: number
     ) {
@@ -130,7 +151,3 @@ export class StreamQuery<T> extends Query {
         } catch {}
     }
 }
-
-
-
-export type PostgresQuery = ParseQuery | CollectQuery<any> | StreamQuery<any> | ExecuteQuery

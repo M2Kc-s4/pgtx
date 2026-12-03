@@ -1,15 +1,16 @@
 import { calculateScramAuth, generateNonce } from "../security/sasl"
 import { Connector } from "./connector"
-import { AuthenticationCodes, ResponseType, ResponseTypes } from "./constants"
 import { encryptMd5 } from "../security/md5"
 import { ErrCertificateFileNotFound, ErrDatabaseNotFound, ErrNonceMismatch, ErrPasswordRequired, ErrSocketFailedDuringAuth, ErrSSLDenied, ErrUntrustedCertificate, PostgresError } from "../error"
 import { Future } from "fluent-future"
 import { connect } from "node:tls"
 import { createConnection, Socket } from "node:net"
-import { ResponsePacket, SSLMode } from "../types"
 import { readFileSync } from "node:fs"
 import { Writer } from "./writer"
 import { Reader } from "./reader"
+import { SSLMode } from "../types"
+import { Message } from "./types"
+import { AuthenticationCode, MessageType } from "./constants"
 
 
 type CreateSocketConfig = {
@@ -131,32 +132,32 @@ export function authorizeSocket(socket: Socket, { password, user, database }: Au
         () => reject(ErrSocketFailedDuringAuth)
     )
 
-    function handle(packet: ResponsePacket) {
-        switch (packet.type) {
-            case ResponseTypes.Authentication: {
-                authentication(packet.length, packet.reader)
+    function handle(msg: Message) {
+        switch (msg.type) {
+            case MessageType.Authentication: {
+                authentication(msg.length, msg.reader)
             } break
 
 
-            case ResponseTypes.ParamaterStatus: {
-                packet.reader.readParameterStatus()
+            case MessageType.ParamaterStatus: {
+                msg.reader.readParameterStatus()
             } break
 
 
-            case ResponseTypes.ErrorResponse: {                            
-                const error = packet.reader.readErrorResponse()
+            case MessageType.ErrorResponse: {                            
+                const error = msg.reader.readErrorResponse()
                 connector.close()
                 reject(error)
             } return
 
 
-            case ResponseTypes.BackendKeyData: {
-                packet.reader.readBackendKeyData()
+            case MessageType.BackendKeyData: {
+                msg.reader.readBackendKeyData()
             } break
 
 
-            case ResponseTypes.ReadyForQuery: {
-                packet.reader.readReadyForQuery()
+            case MessageType.ReadyForQuery: {
+                msg.reader.readReadyForQuery()
 
                 resolve(connector.unwrapSocket())
             } return
@@ -166,17 +167,17 @@ export function authorizeSocket(socket: Socket, { password, user, database }: Au
 
     function authentication(length: number, reader: Reader) {
         switch (reader.readAuthentication()) {
-            case AuthenticationCodes.Ok: break
+            case AuthenticationCode.Ok: break
 
 
-            case AuthenticationCodes.CleartextPassword: {
+            case AuthenticationCode.CleartextPassword: {
                 if (!password) return reject(ErrPasswordRequired)
                 connector.writeNowait(writer.writePassword(password))
                 writer.clear()
             } break
 
 
-            case AuthenticationCodes.MD5Password: {
+            case AuthenticationCode.MD5Password: {
                 const salt = reader.readMD5Salt()
                 if (!password) return reject(ErrPasswordRequired)
 
@@ -187,7 +188,7 @@ export function authorizeSocket(socket: Socket, { password, user, database }: Au
             } break
 
             
-            case AuthenticationCodes.SASL: {
+            case AuthenticationCode.SASL: {
                 reader.readSaslMechanisms()
                 if (!password) return reject(ErrPasswordRequired)
 
@@ -198,7 +199,7 @@ export function authorizeSocket(socket: Socket, { password, user, database }: Au
             } break
 
 
-            case AuthenticationCodes.SASLContinue: {
+            case AuthenticationCode.SASLContinue: {
                 serverMessage = reader.readSaslMessage(length)
 
                 if (!password) return reject(ErrPasswordRequired)
@@ -227,7 +228,7 @@ export function authorizeSocket(socket: Socket, { password, user, database }: Au
             } break
 
 
-            case AuthenticationCodes.SASLFinal: {
+            case AuthenticationCode.SASLFinal: {
                 reader.readSaslMessage(length)
             } break
         } 

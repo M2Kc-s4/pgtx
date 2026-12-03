@@ -1,16 +1,15 @@
-import { EMPTY_ARRAY, ResponseType, ResponseTypes } from "./protocol/constants"
 import { compileSqlTemplate, logError, logNotice, logQuery, safe } from "./utils"
-import { ConnectionConfig, ConnectionPartialConfig, StatementMeta, Row, ConnectionEvent, ErrorHandler, NoticeHandler, QueryHandler, NotifyHandler, CloseHandler, Handlers, ResponsePacket } from "./types"
 import { Connector } from "./protocol/connector"
 import { Queue } from "./queue"
-import { CollectQuery, StreamQuery, ExecuteQuery, ParseQuery, PostgresQuery } from "./query"
-import { sql } from "."
+import { CloseHandler, ConnectionConfig, ConnectionEvent, ConnectionPartialConfig, ErrorHandler, Handlers, NoticeHandler, NotifyHandler, QueryHandler, sql } from "."
 import { Err, Future, Ok, Resolvers } from 'fluent-future'
 import { ErrConnectionClosed, ErrSocketFailed, PostgresError } from "./error"
 import { ReadableStreamDefaultController } from "stream/web"
 import { authorizeSocket, createSocket, upgradeSocket } from "./protocol/authorization"
-import { Reader } from "./protocol/reader"
 import { Socket } from "net"
+import { CollectQuery, ExecuteQuery, ParseRequest, Query, Request, StreamQuery } from "./query"
+import { Message, Row, Statement } from "./protocol/types"
+import { MessageType } from "./protocol/constants"
 
 const logLevels = {
     none: {
@@ -49,15 +48,14 @@ const logLevels = {
 export class Connection {
     private readonly config: ConnectionConfig
 
-    private _queue = new Queue<PostgresQuery>()
+    private _queue = new Queue<Request>()
     private _connector: Connector
 
     private _closing: Resolvers<Future<void, PostgresError>> | null = null
 
-    private _parsed = new Map<string, StatementMeta>()
-    private _parsing = new Map<string, Future<StatementMeta, PostgresError>>()
+    private _parsed = new Map<string, Statement>()
+    private _parsing = new Map<string, Future<Statement, PostgresError>>()
 
-    private _stmtCounter = 0
     private _txLevel = 0
 
     private _handlers = {
@@ -116,11 +114,6 @@ export class Connection {
     }
 
 
-    private _nextStatement() {
-        return `s-${this._stmtCounter++}`
-    }
-
-
     private constructor(
         socket: Socket,
         config: ConnectionPartialConfig,
@@ -155,6 +148,19 @@ export class Connection {
     }
 
 
+    private _createParseRequest(text: string) {
+        const parseRequest = new ParseRequest(
+            text, this.config.queryTimeout 
+        )
+
+        this._connector.writeParse(parseRequest)
+        
+        this._queue.push(parseRequest)
+        
+        this._parsing.set(text, parseRequest.resolvers.future)
+    }
+
+
     /**
      * Runs a query, binding template values as `$1, $2, ...`.
      * Parameterized queries are cached as prepared statements.
@@ -170,54 +176,33 @@ export class Connection {
 
         const { text, args } = compileSqlTemplate(templates, params)
 
-        const resolvers = Future.withResolvers<T[], PostgresError>()
-
         const parsed = this._parsed.get(text)
 
         if (parsed) {
             const query = new CollectQuery<T>(
-                text, args, parsed, resolvers, this.config.queryTimeout
+                parsed, args, this.config.queryTimeout
             )
 
-            const err = this._connector.writeQuery(query.meta, query.args)
+            const err = this._connector.writeQuery(query)
 
             if (err) {
                 this._emitError(err)
                 query.error(err)
-
-                return query.resolvers.future
+            } else {
+                this._queue.push(query)
             }
-
-            this._queue.push(query)
 
             return query.resolvers.future
         }
 
 
-        if (!this._parsing.has(text)) {            
-            const newMeta = {
-                statement: this._nextStatement(), 
-                columns: EMPTY_ARRAY, 
-                parameters: EMPTY_ARRAY
-            }
-
-            const parseQuery = new ParseQuery(
-                text, newMeta, Future.withResolvers(), this.config.queryTimeout 
-                
-            )
-
-            this._connector.writeParse(parseQuery)
-            
-            this._queue.push(parseQuery)
-            
-            this._parsing.set(text, parseQuery.resolvers.future)
-        }
-
+        if (!this._parsing.has(text)) this._createParseRequest(text)
+    
         const parsing = this._parsing.get(text)!
 
-        return parsing.andThen(meta => {
+        return parsing.andThen(stmt => {
             const query = new CollectQuery<T>(
-                text, args, meta, resolvers, this.config.queryTimeout
+                stmt, args, this.config.queryTimeout
             )
 
             if (this._connector.isClosed) {
@@ -227,17 +212,15 @@ export class Connection {
                 return query.resolvers.future
             }
 
-            const err = this._connector.writeQuery(query.meta, query.args)
+            const err = this._connector.writeQuery(query)
 
             if (err) {
                 this._emitError(err)
                 query.error(err)
-                
-                return query.resolvers.future
+            } else {
+                this._queue.push(query)
             }
-
-            this._queue.push(query)
-
+            
             return query.resolvers.future
         })
     }
@@ -257,52 +240,33 @@ export class Connection {
 
         const {text, args} = compileSqlTemplate(templates, params)
 
-        const resolvers = Future.withResolvers<void, PostgresError>()
-        
         const parsed = this._parsed.get(text)
 
         if (parsed) {
             const query = new ExecuteQuery(
-                text, args, parsed, resolvers, this.config.queryTimeout
+                parsed, args, this.config.queryTimeout
             )
 
-            const err = this._connector.writeQuery(query.meta, query.args)
+            const err = this._connector.writeQuery(query)
 
             if (err) {
                 this._emitError(err)
                 query.error(err)
-                
-                return query.resolvers.future
+            } else {
+                this._queue.push(query)                
             }
-
-            this._queue.push(query)
 
             return query.resolvers.future
         }
 
-        if (!this._parsing.has(text)) {
-            const newMeta = {
-                statement: this._nextStatement(), 
-                columns: EMPTY_ARRAY, 
-                parameters: EMPTY_ARRAY
-            }
 
-            const parseQuery = new ParseQuery(
-                text, newMeta, Future.withResolvers(), this.config.queryTimeout 
-            )
-
-            this._connector.writeParse(parseQuery)
-
-            this._queue.push(parseQuery)
-            
-            this._parsing.set(text, parseQuery.resolvers.future)
-        }
+        if (!this._parsing.has(text)) this._createParseRequest(text)
 
         const parsing = this._parsing.get(text)!
         
-        return parsing.andThen(meta => {
+        return parsing.andThen(stmt => {
             const query = new ExecuteQuery(
-                text, args, meta, resolvers, this.config.queryTimeout
+                stmt, args, this.config.queryTimeout
             )
 
             if (this._connector.isClosed) {
@@ -312,16 +276,14 @@ export class Connection {
                 return query.resolvers.future
             }
 
-            const err = this._connector.writeQuery(query.meta, query.args)
+            const err = this._connector.writeQuery(query)
 
             if (err) {
                 this._emitError(err)
                 query.error(err)
-                
-                return query.resolvers.future
+            } else {
+                this._queue.push(query)
             }
-
-            this._queue.push(query)
 
             return query.resolvers.future
         })
@@ -356,7 +318,7 @@ export class Connection {
 
 
     /** @internal Used by `Pool.stream` to run a stream on an already created controller. */
-    private _executeStream<T extends Row>(templates: TemplateStringsArray, params: any[], controller: ReadableStreamDefaultController) {
+    private _executeStream<T extends Row>(templates: TemplateStringsArray, params: any[], controller: ReadableStreamDefaultController<T>) {
         if (this.isClosed) {
             this._emitError(ErrConnectionClosed)
             controller.error(ErrConnectionClosed)
@@ -369,44 +331,31 @@ export class Connection {
 
         if (parsed) {
             const query = new StreamQuery<T>(
-                text, args, parsed, controller, 
+                parsed, args, controller, 
                 this.config.queryTimeout
             )
 
-            const err = this._connector.writeQuery(query.meta, query.args)
+            const err = this._connector.writeQuery(query)
 
             if (err) {
                 this._emitError(err)
                 controller.error(err)
-
-                return
+            } else {
+                this._queue.push(query)
             }
-
-            this._queue.push(query)
 
             return 
         }
 
-        if (!this._parsing.has(text)) {
-            const newMeta = {statement: this._nextStatement(), columns: EMPTY_ARRAY, parameters: EMPTY_ARRAY}
 
-            const parseQuery = new ParseQuery(
-                text, newMeta, Future.withResolvers(), this.config.queryTimeout 
-            )
-
-            this._connector.writeParse(parseQuery)
-
-            this._queue.push(parseQuery)
-            
-            this._parsing.set(text, parseQuery.resolvers.future)
-        }
+        if (!this._parsing.has(text)) this._createParseRequest(text)
 
         const parsing = this._parsing.get(text)!
 
-        parsing
-            .tap(meta => {
-                const query = new StreamQuery(
-                    text, args, meta, controller, 
+        void parsing
+            .tap(stmt => {
+                const query = new StreamQuery<T>(
+                    stmt, args, controller, 
                     this.config.queryTimeout
                 )
 
@@ -417,20 +366,16 @@ export class Connection {
                     return
                 }
 
-                const err = this._connector.writeQuery(query.meta, query.args)
+                const err = this._connector.writeQuery(query)
 
                 if (err) {
                     this._emitError(err)
                     controller.error(err)
-
-                    return
+                } else {
+                    this._queue.push(query)
                 }
-
-                this._queue.push(query)
             })
-            .tapErr(err => {
-                controller.error(err)
-            })
+            .tapErr(err => controller.error(err))
             .recover()
     }
 
@@ -472,119 +417,119 @@ export class Connection {
     }
 
 
-    private _onParameterDescription(packet: ResponsePacket) {
-        const query = this._queue.current as ParseQuery
+    private _onParameterDescription(msg: Message) {
+        const query = this._queue.current as ParseRequest
 
-        query.meta.parameters = packet.reader.readParameterDescription()
+        query.stmt.parameters = msg.reader.readParameterDescription()
     }
 
 
-    private _onRowDescription(packet: ResponsePacket) {
-        const query = this._queue.current as ParseQuery
+    private _onRowDescription(msg: Message) {
+        const query = this._queue.current as ParseRequest
 
-        query.meta.columns = packet.reader.readRowDescription()
+        query.stmt.columns = msg.reader.readRowDescription()
 
-        this._parsing.delete(query.text)
-        this._parsed.set(query.text, query.meta)
+        this._parsing.delete(query.stmt.text)
+        this._parsed.set(query.stmt.text, query.stmt)
 
         query.complete()
     }
 
 
-    private _onNoData(packet: ResponsePacket) {
-        const query = this._queue.current as ParseQuery
+    private _onNoData(msg: Message) {
+        const query = this._queue.current as ParseRequest
 
-        this._parsing.delete(query.text)
-        this._parsed.set(query.text, query.meta)
+        this._parsing.delete(query.stmt.text)
+        this._parsed.set(query.stmt.text, query.stmt)
 
         query.complete()
     }
 
 
-    private _onDataRow(packet: ResponsePacket) {
-        const query = this._queue.current as ExecuteQuery | StreamQuery<any> | CollectQuery<any>
+    private _onDataRow(msg: Message) {
+        const query = this._queue.current as Query<unknown>
 
         if (query instanceof ExecuteQuery) {
-            packet.reader.skipBytes(packet.length)
+            msg.reader.skipBytes(msg.length)
             return
         }
 
-        query.push(packet.reader.readDataRow(query.meta.columns, this.config.int8toBigint))
+        query.push(msg.reader.readDataRow(query.stmt, this.config.int8toBigint))
     }
 
 
-    private _onCommandComplete(packet: ResponsePacket) {
-        packet.reader.skipBytes(packet.length)
+    private _onCommandComplete(msg: Message) {
+        msg.reader.skipBytes(msg.length)
 
-        const query = this._queue.current as CollectQuery<any> | StreamQuery<any> | ExecuteQuery
+        const query = this._queue.current as Query<unknown>
 
         query.complete()
-        this._emitQuery(query.text, query.args)
+        this._emitQuery(query.stmt.text, query.args)
     }
 
 
-    private _onEmptyQueryResponse(packet: ResponsePacket) {
-        packet.reader.skipBytes(packet.length)
+    private _onEmptyQueryResponse(msg: Message) {
+        msg.reader.skipBytes(msg.length)
 
         this._queue.current.complete()
     }
 
 
-    private _onErrorResponse(packet: ResponsePacket) {
-        const error = packet.reader.readErrorResponse()
+    private _onErrorResponse(msg: Message) {
+        const error = msg.reader.readErrorResponse()
 
         this._emitError(error)
 
         const query = this._queue.current
         if (!query) return
 
-        if (query instanceof ParseQuery) this._parsing.delete(query.text)
+        if (query instanceof ParseRequest) this._parsing.delete(query.stmt.text)
 
         query.error(error)
     }
 
 
-    private _onReadyForQuery(packet: ResponsePacket) {
-        packet.reader.skipBytes(packet.length)
+    private _onReadyForQuery(msg: Message) {
+        msg.reader.skipBytes(msg.length)
         this._queue.next()
 
         if (this._closing) this._tryCloseConnector()
     }
 
 
-    private _onNotice(packet: ResponsePacket) {
-        this._emitNotice(packet.reader.readErrorResponse())
+    private _onNotice(msg: Message) {
+        this._emitNotice(msg.reader.readErrorResponse())
     }
 
 
-    private _onNotificationResponse(packet: ResponsePacket) {
-        const { name, payload } = packet.reader.readNotificationResponse()
+    private _onNotificationResponse(msg: Message) {
+        const { name, payload } = msg.reader.readNotificationResponse()
 
         this._emitNotify(name, payload)
     }
 
 
-    private readonly _packetHandlers = new Map<ResponseType, (packet: ResponsePacket) => void>([
-        [ResponseTypes.ParameterDescription, this._onParameterDescription],
-        [ResponseTypes.RowDescription,       this._onRowDescription],
-        [ResponseTypes.NoData,               this._onNoData],
-        [ResponseTypes.DataRow,              this._onDataRow],
-        [ResponseTypes.CommandComplete,      this._onCommandComplete],
-        [ResponseTypes.EmptyQueryResponse,   this._onEmptyQueryResponse],
-        [ResponseTypes.ErrorResponse,        this._onErrorResponse],
-        [ResponseTypes.ReadyForQuery,        this._onReadyForQuery],
-        [ResponseTypes.Notice,               this._onNotice],
-        [ResponseTypes.NotificationResponse, this._onNotificationResponse],
+    private readonly _packetHandlers = new Map<MessageType, (msg: Message) => void>([
+        [MessageType.ParameterDescription, this._onParameterDescription],
+        [MessageType.RowDescription,       this._onRowDescription],
+        [MessageType.NoData,               this._onNoData],
+        [MessageType.DataRow,              this._onDataRow],
+        [MessageType.CommandComplete,      this._onCommandComplete],
+        [MessageType.EmptyQueryResponse,   this._onEmptyQueryResponse],
+        [MessageType.ErrorResponse,        this._onErrorResponse],
+        [MessageType.ReadyForQuery,        this._onReadyForQuery],
+        [MessageType.Notice,               this._onNotice],
+        [MessageType.NotificationResponse, this._onNotificationResponse],
     ])
 
 
-    private _onData(packet: ResponsePacket) {
-        const handler = this._packetHandlers.get(packet.type)
+    private _onData(msg: Message) {
+        const handler = this._packetHandlers.get(msg.type)
 
         if (handler) {
-            handler.call(this, packet)
+            handler.call(this, msg)
         } else {
-            packet.reader.skipBytes(packet.length)
+            msg.reader.skipBytes(msg.length)
         }
     }
 

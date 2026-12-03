@@ -1,7 +1,7 @@
-import { AuthenticationCode, DataTypeOid, INT4Length, ResponseType, TransactionStatus } from "./constants"
-import { ColumnDescription, ParameterDescription } from "../types"
+import { AuthenticationCode, DataType, INT4Length, MessageType, TransactionStatus } from "./constants"
 import { PostgresError } from "../error"
-import { handlers } from "./types"
+import { handlers } from "./datatypes"
+import { ColumnDescription, Message, ParameterDescription, Statement } from "./types"
 
 const POSTGRES_EPOCH_MS = 946684800000
 
@@ -149,8 +149,8 @@ export class Reader {
 
     // ------ commands ------
 
-    readType() {
-        return {type: this.readByte() as ResponseType, length: this.readInt32() - INT4Length}
+    readMessage(): Message {
+        return {type: this.readByte() as MessageType, length: this.readInt32() - INT4Length, reader: this}
     }
 
 
@@ -258,7 +258,7 @@ export class Reader {
 
             columns[i] = {
                 name: name,
-                typeOID: this.readInt32() as DataTypeOid,
+                typeOID: this.readInt32() as DataType,
             }
             
             this.readInt32()
@@ -283,21 +283,20 @@ export class Reader {
     }
 
 
-    readParameterDescription(): ParameterDescription {
+    readParameterDescription() {
         const count = this.readInt16()
 
-        const description = Array<DataTypeOid>(count)
+        const descriptions = Array<ParameterDescription>(count)
 
         for (let i = 0; i < count; i++) {
-            description[i] = this.readInt32() as DataTypeOid
+            descriptions[i] = this.readInt32() as DataType
         }
 
-        return description
+        return descriptions
     }
 
 
     // ------ binary types parsers ------
-
     readBinaryDate(): Date {
         const daysSince2000 = this.readInt32()
         const ms = POSTGRES_EPOCH_MS + (daysSince2000 * 86400000)
@@ -553,13 +552,13 @@ export class Reader {
     }
 
 
-    readDataRow(descriptions: ColumnDescription[], int8toBigint: boolean): Record<string, any> {
+    readDataRow(stmt: Statement, int8toBigint: boolean): Record<string, any> {
         const fieldsCount = this.readInt16()
         const row: Record<string, any> = {}
 
         for (let i = 0; i < fieldsCount; i++) {
             const fieldLength = this.readInt32()
-            const desc = descriptions[i]
+            const desc = stmt.columns[i]
             const key = desc.name
 
             if (fieldLength === -1) {

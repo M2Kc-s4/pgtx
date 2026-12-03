@@ -3,8 +3,8 @@ import { DescribeType } from './constants'
 import { Reader } from './reader'
 import { Writer } from './writer'
 import { PostgresError } from '../error'
-import { ParseQuery } from '../query'
-import { ResponsePacket, StatementMeta } from '../types'
+import { ParseRequest, Query } from '../query'
+import { Message, Statement } from './types'
 
 
 export class Connector {
@@ -19,7 +19,7 @@ export class Connector {
 
     constructor(
         private _socket: Socket,
-        onData: (packet: ResponsePacket) => void,
+        onData: (msg: Message) => void,
         onClose: () => void
     ) {
         this._onClose = () => {
@@ -42,7 +42,7 @@ export class Connector {
                     return
                 }
 
-                const {type, length} = reader.readType()
+                const {type, length} = reader.readMessage()
                 onData({type, length, reader})
             }
         }        
@@ -74,21 +74,21 @@ export class Connector {
     }
 
 
-    writeParse(query: ParseQuery) {
+    writeParse(query: ParseRequest) {
         this._shedule()
 
         this._writer
-            .writeParse(query.meta.statement, query.text)
-            .writeDescribe(DescribeType.Statement, query.meta.statement)
+            .writeParse(query.stmt.name, query.stmt.text)
+            .writeDescribe(DescribeType.Statement, query.stmt.name)
             .writeSync()
     }   
 
 
-    writeQuery(meta: StatementMeta, args: unknown[]): PostgresError | null {
+    writeQuery(query: Query<unknown>): PostgresError | null {
         this._shedule()
 
         const err = this._writer
-            .writeBind("", meta, args)
+            .writeBind("", query.stmt, query.args)
         
         if (err) return err
 

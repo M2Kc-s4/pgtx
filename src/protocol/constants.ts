@@ -1,6 +1,6 @@
 import { ValueOF } from "../types"
 
-export const RequestTypes = {
+export const RequestType = {
     SimpleQuery: 81, // "Q"
     Parse: 80,       // "P"
     Bind: 66,        // "B"
@@ -11,10 +11,10 @@ export const RequestTypes = {
     Close: 67        // "C"
 } as const
 
-export type RequestType = ValueOF<typeof RequestTypes>
+export type RequestType = ValueOF<typeof RequestType>
 
 
-export const ResponseTypes = {
+export const MessageType = {
     RowDescription: 84,       // "T"
     DataRow: 68,              // "D"
     CommandComplete: 67,       // "C"
@@ -36,10 +36,10 @@ export const ResponseTypes = {
     EmptyQueryResponse: 73    // "I"
 } as const
 
-export type ResponseType = ValueOF<typeof ResponseTypes>
+export type MessageType = ValueOF<typeof MessageType>
 
 
-export const DataTypeOids = {
+export const DataType = {
     Bool: 16, 
     Bytea: 17, 
 
@@ -96,12 +96,12 @@ export const DataTypeOids = {
     NumericArray: 1231
 } as const
 
-export type DataTypeOid = typeof DataTypeOids[keyof typeof DataTypeOids];
+export type DataType = typeof DataType[keyof typeof DataType];
 
 export const INT4Length = 4
 
 
-export const AuthenticationCodes = {
+export const AuthenticationCode = {
     Ok: 0,
     CleartextPassword: 3,
     MD5Password: 5,
@@ -110,16 +110,16 @@ export const AuthenticationCodes = {
     SASLFinal: 12,
 } as const
 
-export type AuthenticationCode = ValueOF<typeof AuthenticationCodes>
+export type AuthenticationCode = ValueOF<typeof AuthenticationCode>
 
 
-export const TransactionStatuses = {
+export const TransactionStatus = {
     Idle: 73,                  // "I"
     InTransactionBlock: 84,    // "T"
     FailedTransactionBlock: 69, // "E"
 } as const
 
-export type TransactionStatus = ValueOF<typeof TransactionStatuses>
+export type TransactionStatus = ValueOF<typeof TransactionStatus>
 
 
 export const DescribeType = {

@@ -1,5 +1,5 @@
-import { DataTypeOid, DataTypeOids } from "./protocol/constants"
-import { handlers } from "./protocol/types"
+import { DataType } from "./protocol/constants"
+import { handlers } from "./protocol/datatypes"
 
 export class PostgresError extends Error {
     constructor(
@@ -109,7 +109,7 @@ function describeValue(value: unknown): string {
 }
 
 
-export function createBindTypeError(index: number, expectedType: DataTypeOid, actualValue: unknown): PostgresError {
+export function createBindTypeError(index: number, expectedType: DataType, actualValue: unknown): PostgresError {
     const position = index + 1
     const info = handlers[expectedType]
 

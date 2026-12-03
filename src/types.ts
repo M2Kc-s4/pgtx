@@ -1,7 +1,5 @@
 import { Connection } from "./connection"
 import { PostgresError } from "./error"
-import { Reader } from "./protocol/reader"
-import { DataTypeOid, ResponseType } from "./protocol/constants"
 
 export type Branded<T, Brand> = T & {__brand: Brand}
 
@@ -12,7 +10,6 @@ export type ClauseStrategyParams = {
     args: any[],
 }
 
-export type Row = Record<string, any>
 
 export type Waiter = {
     resolve: (conn: Connection) => void
@@ -81,31 +78,3 @@ export type PoolConfig = ConnectionPartialConfig & {
 
 
 // protocol
-export type ColumnDescription = {
-    name: string
-    typeOID: DataTypeOid
-}
-
-export type ParameterDescription = DataTypeOid[]
-
-export type StatementMeta = {
-    statement: string
-    columns: ColumnDescription[],
-    parameters: ParameterDescription
-}
-
-export type ResponsePacket = {
-    type:   ResponseType
-    length: number
-    reader: Reader
-}
-
-
-// extended types
-export type PgPoint = { x: number, y: number }
-export type PgLine = { a: number, b: number, c: number }
-export type PgLineSegment = { a: PgPoint, b: PgPoint }
-export type PgBox = { high: PgPoint, low: PgPoint }
-export type PgPath = { closed: boolean, points: PgPoint[] }
-export type PgPolygon = { points: PgPoint[] }
-export type PgInterval = { months: number, days: number, microseconds: number }

@@ -1,7 +1,7 @@
 import { createBindTypeError, PostgresError } from "../error"
-import { StatementMeta } from "../types"
-import { DataTypeOid, DataTypeOids, DescribeType, RequestType, RequestTypes } from "./constants"
-import { handlers } from "./types"
+import { DataType, DescribeType, RequestType } from "./constants"
+import { handlers } from "./datatypes"
+import { Statement } from "./types"
 
 
 const POSTGRES_EPOCH = Date.UTC(2000, 0, 1)
@@ -212,7 +212,7 @@ export class Writer {
     }
 
     writeQuery(text: string) {
-        this.startRequest(RequestTypes.SimpleQuery)
+        this.startRequest(RequestType.SimpleQuery)
             .writeCString(text)
             .endRequest()
             
@@ -221,7 +221,7 @@ export class Writer {
 
 
     writeParse(name: string | "", text: string) {
-        this.startRequest(RequestTypes.Parse)
+        this.startRequest(RequestType.Parse)
             .writeCString(name)
             .writeCString(text)
             .writeInt16(0)
@@ -235,7 +235,7 @@ export class Writer {
         type: DescribeType,
         name: string | ""
     ) {
-        this.startRequest(RequestTypes.Describe)
+        this.startRequest(RequestType.Describe)
             .writeChar(type)
             .writeCString(name)
             .endRequest()
@@ -245,7 +245,7 @@ export class Writer {
 
 
     writeClose(name: string) {
-        this.startRequest(RequestTypes.Close)
+        this.startRequest(RequestType.Close)
             .writeChar("P")                        
             .writeCString(name)                     
             .endRequest()
@@ -267,7 +267,7 @@ export class Writer {
 
 
     writeExecute(portName: string | "") {
-        this.startRequest(RequestTypes.Execute)
+        this.startRequest(RequestType.Execute)
             .writeCString(portName)
             .writeInt32(0)
             .endRequest()
@@ -277,7 +277,7 @@ export class Writer {
 
 
     writeSync() {
-        this.startRequest(RequestTypes.Sync).endRequest()
+        this.startRequest(RequestType.Sync).endRequest()
             
         return this
     }
@@ -293,7 +293,7 @@ export class Writer {
 
 
     writePassword(password: string) {
-        this.startRequest(RequestTypes.Password)
+        this.startRequest(RequestType.Password)
             .writeCString(password)
             .endRequest()
         
@@ -302,7 +302,7 @@ export class Writer {
 
     
     writeSaslInitial(mechanism: string, clientFirstMessage: string) {
-        this.startRequest(RequestTypes.Password)
+        this.startRequest(RequestType.Password)
             .writeCString(mechanism)
             .writeInt32(Buffer.byteLength(clientFirstMessage, 'utf-8'))
             .writeString(clientFirstMessage)
@@ -313,7 +313,7 @@ export class Writer {
 
 
     writeSaslResponse(clientFinalMessage: string) {
-        this.startRequest(RequestTypes.Password)
+        this.startRequest(RequestType.Password)
             .writeString(clientFinalMessage)
             .endRequest()
 
@@ -702,7 +702,7 @@ export class Writer {
 
     writeBinaryArray(
         arr: unknown[],
-        elementOid: DataTypeOid,
+        elementOid: DataType,
         elementWriter: (val: any) => void
     ) {
         const hasNull = arr.some(v => v == null)
@@ -728,54 +728,54 @@ export class Writer {
 
 
     writeBinaryBoolArray(value: (boolean | null | undefined)[]) {
-        return this.writeBinaryArray(value, DataTypeOids.Bool, v => this.writeBinaryBool(v))
+        return this.writeBinaryArray(value, DataType.Bool, v => this.writeBinaryBool(v))
     }
 
 
     writeBinaryInt2Array(value: (number | null | undefined)[]) {
-        return this.writeBinaryArray(value, DataTypeOids.Int2, v => this.writeBinaryInt2(v))
+        return this.writeBinaryArray(value, DataType.Int2, v => this.writeBinaryInt2(v))
     }
 
 
     writeBinaryInt4Array(value: (number | null | undefined)[]) {
-        return this.writeBinaryArray(value, DataTypeOids.Int4, v => this.writeBinaryInt4(v))
+        return this.writeBinaryArray(value, DataType.Int4, v => this.writeBinaryInt4(v))
     }
 
 
     writeBinaryInt8Array(value: (number | bigint | null | undefined)[]) {
-        return this.writeBinaryArray(value, DataTypeOids.Int8, v =>
+        return this.writeBinaryArray(value, DataType.Int8, v =>
             typeof v === 'bigint' ? this.writeBinaryBigInt8(v) : this.writeBinaryInt8(v)
         )
     }
 
 
     writeBinaryTextArray(value: (string | null | undefined)[]) {
-        return this.writeBinaryArray(value, DataTypeOids.Text, v => this.writeBinaryString(v))
+        return this.writeBinaryArray(value, DataType.Text, v => this.writeBinaryString(v))
     }
 
 
     writeBinaryVarcharArray(value: (string | null | undefined)[]) {
-        return this.writeBinaryArray(value, DataTypeOids.Varchar, v => this.writeBinaryString(v))
+        return this.writeBinaryArray(value, DataType.Varchar, v => this.writeBinaryString(v))
     }
 
 
     writeBinaryJsonArray(value: (unknown | null | undefined)[]) {
-        return this.writeBinaryArray(value, DataTypeOids.Json, v => this.writeBinaryJson(v))
+        return this.writeBinaryArray(value, DataType.Json, v => this.writeBinaryJson(v))
     }
 
 
     writeBinaryJsonbArray(value: (unknown | null | undefined)[]) {
-        return this.writeBinaryArray(value, DataTypeOids.Jsonb, v => this.writeBinaryJsonb(v))
+        return this.writeBinaryArray(value, DataType.Jsonb, v => this.writeBinaryJsonb(v))
     }
 
 
     writeBinaryUuidArray(value: (string | null | undefined)[]) {
-        return this.writeBinaryArray(value, DataTypeOids.Uuid, v => this.writeBinaryUuid(v))
+        return this.writeBinaryArray(value, DataType.Uuid, v => this.writeBinaryUuid(v))
     }
 
     
     writeBinaryNumericArray(value: (number | string | null | undefined)[]) {
-        return this.writeBinaryArray(value, DataTypeOids.Numeric, v => this.writeBinaryNumeric(v))
+        return this.writeBinaryArray(value, DataType.Numeric, v => this.writeBinaryNumeric(v))
     }
 
 
@@ -787,14 +787,14 @@ export class Writer {
 
     writeBind(
         portName: string | "",
-        meta: StatementMeta,
+        stmt: Statement,
         params: unknown[],
     ): PostgresError | null {
         this.mark()
 
-        this.startRequest(RequestTypes.Bind)
+        this.startRequest(RequestType.Bind)
             .writeCString(portName)
-            .writeCString(meta.statement)
+            .writeCString(stmt.name)
             .writeInt16(params.length)
 
         
@@ -806,7 +806,7 @@ export class Writer {
 
         for (let i = 0; i < params.length; i++) {
             const value = params[i]
-            const oid = meta.parameters[i]
+            const oid = stmt.parameters[i]
 
             if (value == null) {
                 this.writeNull()
