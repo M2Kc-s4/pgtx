@@ -193,7 +193,8 @@ conn.on('close', () => metrics.inc('pg_closed'))
 
 | Event | Fires |
 |---|---|
-| `error` | on query errors and on an unexpected socket drop (`ErrSocketFailed`); not on a deliberate `close()` |
+| `error` | on SQL errors from the server (syntax, constraint, `57014` timeout, ...); the connection stays alive |
+| `fatal` | when the connection dies — unexpected socket drop (`ErrSocketFailed`), write after close (`ErrConnectionClosed`); the connection is unusable afterward |
 | `notice` | on server notices |
 | `query` | after each query completes |
 | `notify` | on `NOTIFY`, with `(channel, payload)` |
@@ -208,7 +209,8 @@ const pool = new Pool({
   ...config,
   log: 'none',
   defaultHandlers: {
-    error: err => metrics.inc('pg_errors'),
+    error: err => metrics.inc('pg_query_errors'),
+    fatal: err => metrics.inc('pg_connection_errors'),
     close: () => metrics.inc('pg_closed'),
   },
 })

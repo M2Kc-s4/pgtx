@@ -45,7 +45,7 @@ describe("Handlers test", async () => {
         const errors: unknown[] = []
         const pool = new Pool({
             max: 2,
-            defaultHandlers: { error: e => { errors.push(e) } },
+            defaultHandlers: { fatal: e => { errors.push(e) } },
         })
 
         const a = await pool.acquire()

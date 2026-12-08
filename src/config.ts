@@ -19,7 +19,7 @@ function toBool(input?: string): boolean | undefined {
 function toLog(input?: string): LogLevel | undefined {
     if (!input) return undefined
     const s = input.toLowerCase()
-    return (s === "query" || s === "none" || s === "error" || s === "notice")
+    return (s === "query" || s === "none" || s === "error" || s === "notice" || s === 'fatal')
         ? s as LogLevel
         : undefined
 }

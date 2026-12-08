@@ -1,7 +1,7 @@
-import { logError, logNotice, logQuery, safe } from "./utils"
+import { logError, logFatal, logNotice, logQuery, safe } from "./utils"
 import { Connector } from "./protocol/connector"
 import { Queue } from "./queue"
-import { CloseHandler, compileSqlTemplate, ConnectionConfig, ConnectionEvent, ConnectionPartialConfig, ErrorHandler, Handlers, NoticeHandler, NotifyHandler, QueryHandler, sql } from "."
+import { CloseHandler, compileSqlTemplate, ConnectionConfig, ConnectionEvent, ConnectionPartialConfig, ErrorHandler, FatalHandler, Handlers, NoticeHandler, NotifyHandler, QueryHandler, sql } from "."
 import { Err, Future, Ok, Resolvers } from 'fluent-future'
 import { ErrConnectionClosed, ErrSocketFailed, PostgresError } from "./error"
 import { ReadableStreamDefaultController } from "stream/web"
@@ -14,21 +14,31 @@ import { resolveConnectionConfig } from "./config"
 
 const logLevels = {
     none: {
+        fatal: false,
+        error: false,
+        notice: false,
+        query: false
+    },
+    fatal: {
+        fatal: true,
         error: false,
         notice: false,
         query: false
     },
     error: {
+        fatal: true,
         error: true,
         notice: false,
         query: false
     },
     notice: {
+        fatal: true,
         error: true,
         notice: true,
         query: false
     },
     query: {
+        fatal: true,
         error: true,
         notice: true,
         query: true
@@ -61,14 +71,20 @@ export class Connection {
 
     private _handlers = {
         error: new Set<ErrorHandler>(),
+        fatal: new Set<FatalHandler>(),
         notice: new Set<NoticeHandler>(),
         query: new Set<QueryHandler>(),
         notify: new Set<NotifyHandler>(),
-        close: new Set<CloseHandler>()
+        close: new Set<CloseHandler>(),
     } as const
+    
 
     private _emitError(e: PostgresError) { 
-        for (const handler of this._handlers.error) safe(handler, e) 
+        for (const h of this._handlers.error) safe(h, e) 
+    }
+
+    private _emitFatal(e: PostgresError) {
+        for (const h of this._handlers.fatal) safe(h, e)
     }
 
     private _emitNotice(n: PostgresError) { 
@@ -100,6 +116,7 @@ export class Connection {
     on(name: 'query', cb: QueryHandler): void
     on(name: 'notify', cb: NotifyHandler): void
     on(name: 'close', cb: CloseHandler): void
+    on(name: 'fatal', cb: FatalHandler): void
     on<K extends ConnectionEvent>(name: K, cb: Handlers[K]): void {
         this._handlers[name].add(cb as any)
     }
@@ -110,6 +127,7 @@ export class Connection {
     off(name: 'query', cb: QueryHandler): void
     off(name: 'notify', cb: NotifyHandler): void
     off(name: 'close', cb: CloseHandler): void
+    off(name: 'fatal', cb: FatalHandler): void
     off<K extends ConnectionEvent>(name: K, cb: Handlers[K]): void {
         this._handlers[name].delete(cb as any)
     }
@@ -130,6 +148,7 @@ export class Connection {
         if (log.error) this.on('error', logError)
         if (log.notice) this.on("notice", logNotice)
         if (log.query) this.on('query', logQuery)
+        if (log.fatal) this.on("fatal", logFatal)
 
         this._connector = new Connector(
             socket, config,
@@ -164,7 +183,7 @@ export class Connection {
         const request = new ParseRequest(text)
 
         if (this._connector.isClosed) {
-            this._emitError(ErrConnectionClosed)
+            this._emitFatal(ErrConnectionClosed)
             request.error(ErrConnectionClosed)
 
             return request
@@ -181,7 +200,7 @@ export class Connection {
 
     private _submitQuery(query: Query<unknown>) {
         if (this._connector.isClosed) {
-            this._emitError(ErrConnectionClosed)
+            this._emitFatal(ErrConnectionClosed)
             query.error(ErrConnectionClosed)
             return
         }
@@ -462,7 +481,7 @@ export class Connection {
     private _onClose() {
         while (this._queue.hasMore) this._queue.shift.error(ErrSocketFailed)
 
-        if (!this._closing) this._emitError(ErrSocketFailed)
+        if (!this._closing) this._emitFatal(ErrSocketFailed)
 
         this._parsed.clear(); this._parsing.clear()
 

@@ -28,6 +28,14 @@ export function logError(error: PostgresError) {
     ) 
 }
 
+export function logFatal(error: PostgresError) {
+    console.log( 
+        `\n\x1b[41m\x1b[97m┌─ FATAL ────────────────────────────────────────\x1b[0m\n` 
+        + `\x1b[41m\x1b[97m│\x1b[0m ${error}\n` 
+        + `\x1b[41m\x1b[97m└────────────────────────────────────────────────\x1b[0m\n` 
+    ) 
+}
+
 export function safe<A extends unknown[]>(cb: (...a: A) => void, ...a: A) {
     try { cb(...a) } catch (e) { queueMicrotask(() => { throw e }) }
 }

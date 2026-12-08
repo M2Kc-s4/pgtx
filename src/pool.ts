@@ -63,6 +63,7 @@ export class Pool {
                     if (handlers.notice) conn.on('notice', handlers.notice)
                     if (handlers.notify) conn.on('notify', handlers.notify)
                     if (handlers.query) conn.on('query', handlers.query)
+                    if (handlers.fatal) conn.on('fatal', handlers.fatal)    
                 })
                 .tapErr(() => this._total--)
         }
