@@ -11,7 +11,7 @@ interface UserRow {
 
 describe('Stream test', async () => {
     const conn = await Connection.connect({
-        queryTimeout: 500
+        statementTimeout: 500
     })
 
     beforeAll(async () => {
@@ -75,7 +75,6 @@ describe('Stream test', async () => {
             const duration = Date.now() - startTime
             
             assert.ok(duration >= 450 && duration < 1000)
-            assert.strictEqual(error.message, 'Query timeout')
             assert.strictEqual(error.code, '57014')
         }
     })

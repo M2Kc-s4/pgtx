@@ -254,11 +254,13 @@ export class Writer {
     }
 
 
-    writeStartup(user: string, database: string) {
+    writeStartup(user: string, database: string, statementTimeout: number) {
         this.startMessage()
             .writeInt32(196608)
             .writeCString('user').writeCString(user)
             .writeCString('database').writeCString(database)
+            .writeCString('options')
+            .writeCString(`-c statement_timeout=${statementTimeout}`)
             .writeChar('\0')
             .endRequest()
 

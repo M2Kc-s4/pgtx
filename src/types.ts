@@ -31,9 +31,10 @@ export type ConnectionPartialConfig = {
     database?: string
     log?: LogLevel,
     asBigint?: boolean,
-    queryTimeout?: number
+    statementTimeout?: number
     ssl?: SSLMode
     caPath?: string
+    responseTimeout?: number
 }
 
 export type ConnectionConfig = {
@@ -44,7 +45,8 @@ export type ConnectionConfig = {
     database: string
     log: LogLevel,
     asBigint: boolean,
-    queryTimeout: number
+    statementTimeout: number
+    responseTimeout: number
     ssl: SSLMode
     caPath?: string
 }

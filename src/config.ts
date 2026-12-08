@@ -61,12 +61,13 @@ export function resolveConnectionConfig(
 
     const log     = input.log ?? toLog(env.PGLOGLEVEL) ?? "error"
     const asBigint     = input.asBigint ?? toBool(env.ASBIGINT) ?? false
-    const queryTimeout = input.queryTimeout ?? toTimeout(env.PGQUERYTIMEOUT) ?? 30000
+    const statementTimeout = input.statementTimeout ?? toTimeout(env.PGSTATEMENTTIMEOUT) ?? 30000
+    const responseTimeout = input.responseTimeout ?? toTimeout(env.PGRESPONSETIMEOUT) ?? 0
 
     const caPath = input.caPath ?? env.PGSSLROOTCERT
     const ssl    = input.ssl ?? (caPath ? "require" : toSSL(env.PGSSLMODE) ?? "prefer")
 
-    return { user, password, host, port, database, log, asBigint, queryTimeout, caPath, ssl }
+    return { user, password, host, port, database, log, asBigint, statementTimeout, responseTimeout, caPath, ssl }
 }
 
 export function resolvePoolConfig(

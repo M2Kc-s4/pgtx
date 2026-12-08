@@ -12,15 +12,6 @@ function nextStatement() {
 
 
 export abstract class Request {
-    protected _timer?: NodeJS.Timeout
-    
-    constructor(timeout: number) {
-        this._timer = setTimeout(() => {
-            this.error(ErrQueryTimeout)
-        }, timeout)
-    }
-
-
     abstract error(cause: PostgresError): void
     abstract complete(): void
 }
@@ -30,11 +21,8 @@ export class ParseRequest extends Request {
     stmt: Statement
     resolvers = Future.withResolvers<Statement, PostgresError>()
 
-    constructor(
-        text: string,
-        timeout: number
-    )  {
-        super(timeout)
+    constructor(text: string)  {
+        super()
         this.stmt = {
             text,
             name: nextStatement(),
@@ -44,13 +32,11 @@ export class ParseRequest extends Request {
     }    
     
     override error(cause: PostgresError) {
-        clearTimeout(this._timer)
         this.resolvers.reject(cause)
     }
 
 
     override complete() {
-        clearTimeout(this._timer)
         this.resolvers.resolve(this.stmt)
     }
 }
@@ -69,11 +55,8 @@ export class CollectQuery<T extends Row> extends Query<T> {
 
     constructor(
         public stmt: Statement,
-        public args: unknown[],
-        timeout: number,
-    )  {
-        super(timeout)
-    }    
+        public args: unknown[]
+    )  { super() }    
 
 
     push(value: T) {
@@ -82,13 +65,11 @@ export class CollectQuery<T extends Row> extends Query<T> {
 
     
     error(cause: PostgresError) {
-        clearTimeout(this._timer)
         this.resolvers.reject(cause)
     }
 
 
     complete() {
-        clearTimeout(this._timer)
         this.resolvers.resolve(this._rows)
     }
 }
@@ -99,22 +80,17 @@ export class ExecuteQuery extends Query<void> {
 
     constructor(
         public stmt: Statement,
-        public args: unknown[],
-        timeout: number,
-    ) {
-        super(timeout)
-    }
+        public args: unknown[]
+    ) { super() }
 
     push() {}
 
     error(cause: PostgresError) {
-        clearTimeout(this._timer)
         this.resolvers.reject(cause)
     }
 
 
     complete() {
-        clearTimeout(this._timer)
         this.resolvers.resolve()
     }
 }
@@ -125,10 +101,7 @@ export class StreamQuery<T> extends Query<T> {
         public stmt: Statement,
         public args: unknown[],
         public controller: ReadableStreamDefaultController<T>,
-        timeout: number
-    ) {
-        super(timeout)
-    }
+    ) { super() }
 
 
     push(value: T) {
@@ -139,13 +112,11 @@ export class StreamQuery<T> extends Query<T> {
 
 
     error(cause: PostgresError) {
-        clearTimeout(this._timer)
         this.controller.error(cause)
     }
 
 
     complete() {
-        clearTimeout(this._timer)
         try {
             this.controller.close()
         } catch {}

@@ -131,7 +131,8 @@ export class Connection {
         if (log.notice) this.on("notice", logNotice)
         if (log.query) this.on('query', logQuery)
 
-        this._connector = new Connector(socket,
+        this._connector = new Connector(
+            socket, config,
             p => this._onData(p),
             () => this._onClose()
         )
@@ -160,7 +161,7 @@ export class Connection {
 
 
     private _submitParseRequest(text: string): ParseRequest {
-        const request = new ParseRequest(text, this.config.queryTimeout)
+        const request = new ParseRequest(text)
 
         if (this._connector.isClosed) {
             this._emitError(ErrConnectionClosed)
@@ -209,9 +210,7 @@ export class Connection {
         const parsed = this._parsed.get(text)
 
         if (parsed) {
-            const query = new CollectQuery<T>(
-                parsed, args, this.config.queryTimeout
-            )
+            const query = new CollectQuery<T>(parsed, args)
 
             this._submitQuery(query)
 
@@ -221,9 +220,7 @@ export class Connection {
         const parsing = this._parsing.get(text) ?? this._submitParseRequest(text)
 
         return parsing.resolvers.future.andThen(stmt => {
-            const query = new CollectQuery<T>(
-                stmt, args, this.config.queryTimeout
-            )
+            const query = new CollectQuery<T>(stmt, args)
 
             this._submitQuery(query)
             
@@ -244,9 +241,7 @@ export class Connection {
         const parsed = this._parsed.get(text)
 
         if (parsed) {
-            const query = new ExecuteQuery(
-                parsed, args, this.config.queryTimeout
-            )
+            const query = new ExecuteQuery(parsed, args)
 
             this._submitQuery(query)
 
@@ -256,9 +251,7 @@ export class Connection {
         const parsing = this._parsing.get(text) ?? this._submitParseRequest(text)
         
         return parsing.resolvers.future.andThen(stmt => {
-            const query = new ExecuteQuery(
-                stmt, args, this.config.queryTimeout
-            )
+            const query = new ExecuteQuery(stmt, args)
 
             this._submitQuery(query)
 
@@ -292,10 +285,7 @@ export class Connection {
         const parsed = this._parsed.get(text)
 
         if (parsed) {
-            const query = new StreamQuery<T>(
-                parsed, args, controller, 
-                this.config.queryTimeout
-            )
+            const query = new StreamQuery<T>(parsed, args, controller)
 
             this._submitQuery(query)
 
@@ -306,10 +296,7 @@ export class Connection {
 
         void parsing.resolvers.future
             .tap(stmt => {
-                const query = new StreamQuery<T>(
-                    stmt, args, controller, 
-                    this.config.queryTimeout
-                )
+                const query = new StreamQuery<T>(stmt, args, controller)
 
                 this._submitQuery(query)
             })

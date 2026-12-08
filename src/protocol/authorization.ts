@@ -3,22 +3,17 @@ import { Connector } from "./connector"
 import { encryptMd5 } from "../security/md5"
 import { ErrCertificateFileNotFound, ErrDatabaseNotFound, ErrNonceMismatch, ErrPasswordRequired, ErrSocketFailedDuringAuth, ErrSSLDenied, ErrUntrustedCertificate, PostgresError } from "../error"
 import { Future } from "fluent-future"
-import { connect } from "node:tls"
+import { connect } from "tls"
 import { createConnection, Socket } from "node:net"
-import { readFileSync } from "node:fs"
+import { readFileSync } from "fs"
 import { Writer } from "./writer"
 import { Reader } from "./reader"
-import { SSLMode } from "../types"
+import { ConnectionConfig } from "../types"
 import { Message } from "./types"
 import { AuthenticationCode, MessageType } from "./constants"
 
 
-type CreateSocketConfig = {
-    host: string
-    port: number
-}
-
-export function createSocket({ host, port }: CreateSocketConfig) {
+export function createSocket({ host, port }: ConnectionConfig) {
     const { future, resolve, reject } = Future.withResolvers<Socket, PostgresError>()
 
     const socket = createConnection({host, port})
@@ -30,13 +25,7 @@ export function createSocket({ host, port }: CreateSocketConfig) {
 }
 
 
-type UpgradeSocketConfig = {
-    ssl?: SSLMode
-    caPath?: string
-    host: string
-}
-
-export function upgradeSocket(socket: Socket, { ssl, caPath, host }: UpgradeSocketConfig) {
+export function upgradeSocket(socket: Socket, { ssl, caPath, host }: ConnectionConfig) {
     if (ssl === 'disable') return Future.resolve(socket)
 
     const { future, reject, resolve } = Future.withResolvers<Socket, PostgresError>()
@@ -112,13 +101,7 @@ export function upgradeSocket(socket: Socket, { ssl, caPath, host }: UpgradeSock
 }
 
 
-type AuthorizaSocketConfig = {
-    password?: string
-    user: string,
-    database: string
-}
-
-export function authorizeSocket(socket: Socket, { password, user, database }: AuthorizaSocketConfig) {
+export function authorizeSocket(socket: Socket, config: ConnectionConfig) {
     const { future, reject, resolve } = Future.withResolvers<Socket, PostgresError>()
     const writer = new Writer()
 
@@ -128,7 +111,7 @@ export function authorizeSocket(socket: Socket, { password, user, database }: Au
 
 
     const connector = new Connector(
-        socket, handle,
+        socket, config, handle,
         () => reject(ErrSocketFailedDuringAuth)
     )
 
@@ -171,18 +154,18 @@ export function authorizeSocket(socket: Socket, { password, user, database }: Au
 
 
             case AuthenticationCode.CleartextPassword: {
-                if (!password) return reject(ErrPasswordRequired)
-                connector.writeNowait(writer.writePassword(password))
+                if (!config.password) return reject(ErrPasswordRequired)
+                connector.writeNowait(writer.writePassword(config.password))
                 writer.clear()
             } break
 
 
             case AuthenticationCode.MD5Password: {
                 const salt = reader.readMD5Salt()
-                if (!password) return reject(ErrPasswordRequired)
+                if (!config.password) return reject(ErrPasswordRequired)
 
                 connector.writeNowait(writer.writePassword(
-                    encryptMd5(password, user, salt)
+                    encryptMd5(config.password, config.user, salt)
                 ))
                 writer.clear()
             } break
@@ -190,9 +173,9 @@ export function authorizeSocket(socket: Socket, { password, user, database }: Au
             
             case AuthenticationCode.SASL: {
                 reader.readSaslMechanisms()
-                if (!password) return reject(ErrPasswordRequired)
+                if (!config.password) return reject(ErrPasswordRequired)
 
-                clientMessage = `n=${user},r=${nonce}`
+                clientMessage = `n=${config.user},r=${nonce}`
 
                 connector.writeNowait(writer.writeSaslInitial('SCRAM-SHA-256', `n,,${clientMessage}`))
                 writer.clear()
@@ -202,7 +185,7 @@ export function authorizeSocket(socket: Socket, { password, user, database }: Au
             case AuthenticationCode.SASLContinue: {
                 serverMessage = reader.readSaslMessage(length)
 
-                if (!password) return reject(ErrPasswordRequired)
+                if (!config.password) return reject(ErrPasswordRequired)
 
                 const parts = Object.fromEntries(serverMessage.split(',').map(x => x.split('=')))
                 
@@ -219,7 +202,7 @@ export function authorizeSocket(socket: Socket, { password, user, database }: Au
                 
                 const authMessage = `${clientMessage},${serverMessage},${clientFinalMessageWithoutProof}`
 
-                const { clientProof } = calculateScramAuth(password, saltBase64, iterations, authMessage)
+                const { clientProof } = calculateScramAuth(config.password, saltBase64, iterations, authMessage)
 
                 const clientFinalMessage = `${clientFinalMessageWithoutProof},p=${clientProof}`
 
@@ -235,7 +218,7 @@ export function authorizeSocket(socket: Socket, { password, user, database }: Au
     }
 
 
-    connector.writeNowait(writer.writeStartup(user, database))
+    connector.writeNowait(writer.writeStartup(config.user, config.database, config.statementTimeout))
     writer.clear()
 
     return future

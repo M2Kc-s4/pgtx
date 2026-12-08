@@ -5,6 +5,7 @@ import { Writer } from './writer'
 import { PostgresError } from '../error'
 import { ParseRequest, Query } from '../query'
 import { Message, Statement } from './types'
+import { ConnectionConfig } from '../types'
 
 
 export class Connector {
@@ -13,21 +14,25 @@ export class Connector {
     private _scheduled = false
     private _closed = false
 
+    private _watchdog: ReturnType<typeof setTimeout> | null = null
+
     private _onClose: () => void
     private _onData: (buffer: Buffer) => void
 
-
     constructor(
-        private _socket: Socket,
+        private _socket: Socket, private config: ConnectionConfig,
         onData: (msg: Message) => void,
         onClose: () => void
     ) {
         this._onClose = () => {
             this._closed = true
+            this._disarmWatchdog()
             onClose()
         }
 
         this._onData = buffer => {
+            this._disarmWatchdog()
+
             const currentBuffer = this._residual 
                 ? Buffer.concat([this._residual, buffer as Buffer]) 
                 : buffer as Buffer
@@ -54,6 +59,25 @@ export class Connector {
     }
 
 
+    private _armWatchdog() {
+        if (this._closed || !this.config.responseTimeout) return
+
+        this._disarmWatchdog()
+        this._watchdog = setTimeout(() => {
+            this._watchdog = null
+            this.close()
+        }, this.config.responseTimeout)
+    }
+
+
+    private _disarmWatchdog() {
+        if (this._watchdog) {
+            clearTimeout(this._watchdog)
+            this._watchdog = null
+        }
+    }
+
+
     private _shedule() {
         if (!this._scheduled) {
             this._writer.clear()
@@ -63,13 +87,17 @@ export class Connector {
                 if (this.isClosed) return
 
                 this._scheduled = false
-                this._writer.hasMore && this._socket.write(this._writer.asBuffer())
+                if (this._writer.hasMore) {
+                    this._socket.write(this._writer.asBuffer())
+                    this._armWatchdog() 
+                }
                 this._writer.clear()
             })
         }
     }
 
     writeNowait(request: Writer) {
+        this._armWatchdog()
         this._socket.write(request.asBuffer())
     }
 
@@ -101,6 +129,8 @@ export class Connector {
 
 
     unwrapSocket() {
+        this._disarmWatchdog()
+
         this._socket.off("data", this._onData)
         this._socket.off('close', this._onClose)
 
