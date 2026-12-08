@@ -4,6 +4,7 @@ import { Begin, Future, Ok } from "fluent-future";
 import { ErrPoolClosed, PostgresError } from "./error";
 import { PoolConfig, PoolPartialConfig, Waiter } from "./types";
 import { Row } from "./protocol/types";
+import { resolvePoolConfig } from "./config";
 
 
 /**
@@ -22,11 +23,8 @@ export class Pool {
     private _waiting = new Queue<Waiter>()
     private _isOpened = true
 
-    constructor(config: PoolPartialConfig) {
-        this.config =  {
-            ...config, 
-            max: config.max || 20
-        }
+    constructor(config?: PoolPartialConfig) {
+        this.config = resolvePoolConfig(config)
         this._available = new RingQueue(this.config.max)
     }
 

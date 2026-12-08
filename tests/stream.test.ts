@@ -11,13 +11,7 @@ interface UserRow {
 
 describe('Stream test', async () => {
     const conn = await Connection.connect({
-        host: process.env.PGHOST!,
-        port: Number(process.env.PGPORT),
-        user: process.env.PGUSER!,
-        password: process.env.PGPASSWORD,
-        database: process.env.PGDATABASE!,
-        queryTimeout: 500,
-        logLevel: 'none'
+        queryTimeout: 500
     })
 
     beforeAll(async () => {

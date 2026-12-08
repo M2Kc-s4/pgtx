@@ -10,6 +10,7 @@ import { Socket } from "net"
 import { CollectQuery, ExecuteQuery, ParseRequest, Query, Request, StreamQuery } from "./query"
 import { Message, Row, Statement } from "./protocol/types"
 import { MessageType } from "./protocol/constants"
+import { resolveConnectionConfig } from "./config"
 
 const logLevels = {
     none: {
@@ -114,19 +115,17 @@ export class Connection {
     }
 
 
+    /**
+     * @internal Use `Connection.connect()`. `config` must
+     * already be resolved — the constructor never reads from `process.env`.
+     */
     private constructor(
         socket: Socket,
-        config: ConnectionPartialConfig,
+        config: ConnectionConfig,
     ) {       
-        this.config = {
-            ...config,
-            logLevel: config.logLevel ?? 'error',
-            int8toBigint: config.int8toBigint ?? false,
-            queryTimeout: config.queryTimeout ?? 30000,
-            ssl: config.caPath ? 'require' : (config.ssl ?? 'prefer')
-        }
+        this.config = config
 
-        const log = logLevels[this.config.logLevel]
+        const log = logLevels[this.config.log]
 
         if (log.error) this.on('error', logError)
         if (log.notice) this.on("notice", logNotice)
@@ -139,12 +138,24 @@ export class Connection {
     }
 
 
-    /** Opens a socket, upgrades it to TLS if needed, authorizes, and resolves with a ready connection. */
-    static connect(config: ConnectionPartialConfig) {
-        return createSocket(config)
-            .andThen(s => upgradeSocket(s, config))
-            .andThen(s => authorizeSocket(s, config))
-            .andThen(s => Ok(new Connection(s, config)))
+    /**
+     * Opens a socket, upgrades it to TLS if needed, authorizes, and resolves with a ready connection.
+     *
+     * Every field is optional. Anything not passed here is taken from `PG*`
+     * environment variables, falling back to defaults — see `.env.example` for
+     * the full list.
+     *
+     * @example
+     * const conn = await Connection.connect()                     // all from env
+     * const conn = await Connection.connect({ port: 5433 })      // override one field
+     */
+    static connect(config?: ConnectionPartialConfig) {
+        const c = resolveConnectionConfig(config)
+
+        return createSocket(c)
+            .andThen(s => upgradeSocket(s, c))
+            .andThen(s => authorizeSocket(s, c))
+            .andThen(s => Ok(new Connection(s, c)))
     }
 
 
@@ -454,7 +465,7 @@ export class Connection {
             return
         }
 
-        query.push(msg.reader.readDataRow(query.stmt, this.config.int8toBigint))
+        query.push(msg.reader.readDataRow(query.stmt, this.config.asBigint))
     }
 
 

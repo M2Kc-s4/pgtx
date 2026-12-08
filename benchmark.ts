@@ -10,7 +10,7 @@ const config = {
   password: process.env.PGPASSWORD || "postgres",
   database: process.env.PGDATABASE || "pgtx_test",
   port: Number(process.env.PGPORT) || 5433,
-  max: Number(process.env.PGMAX) || 10
+  max: Number(process.env.PGPOOLMAX) || 10
 }
 
 const DB_URL =

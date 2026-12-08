@@ -2,23 +2,11 @@ import { describe, it } from "bun:test"
 import { ErrSocketFailed, Pool } from "../src"
 import assert, { rejects } from "assert"
 
-const config = {
-    host: process.env.PGHOST!,
-    user: process.env.PGUSER!,
-    password: process.env.PGPASSWORD!,
-    database: process.env.PGDATABASE!,
-    port: Number(process.env.PGPORT),
-    logLevel: 'none'
-} as const
-
-
 describe("Handlers test", async () => {
     it("should attach defaultHandlers.error to every pooled connection", async () => {
         const errors: unknown[] = []
 
         const pool = new Pool({
-            ...config,
-            logLevel: 'none',
             max: 2,
             defaultHandlers: { error: e => { errors.push(e) } },
         })
@@ -37,7 +25,7 @@ describe("Handlers test", async () => {
 
     it("should call defaultHandlers.close once for each connection that drops", async () => {
         let closes = 0
-        const pool = new Pool({ ...config, logLevel: 'none', max: 2, defaultHandlers: { close: () => { closes++ } } })
+        const pool = new Pool({ max: 2, defaultHandlers: { close: () => { closes++ } } })
 
         const a = await pool.acquire()
         const b = await pool.acquire()
@@ -56,8 +44,6 @@ describe("Handlers test", async () => {
     it("should report an unexpected drop as ErrSocketFailed, but not a deliberate close", async () => {
         const errors: unknown[] = []
         const pool = new Pool({
-            ...config,
-            logLevel: 'none',
             max: 2,
             defaultHandlers: { error: e => { errors.push(e) } },
         })

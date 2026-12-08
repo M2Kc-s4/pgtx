@@ -7,15 +7,7 @@ const tablename = "transaction_isolation_test"
 type Table = { id: number, status: string }
 
 describe("Transaction test", async () => {
-    const pool = new Pool({
-        host: process.env.PGHOST!,
-        user: process.env.PGUSER!,
-        password: process.env.PGPASSWORD!,
-        database: process.env.PGDATABASE!,
-        port: Number(process.env.PGPORT),
-        max: Number(process.env.PGMAX),
-        logLevel: 'none'
-    })
+    const pool = new Pool()
 
     
     beforeAll(async () => {

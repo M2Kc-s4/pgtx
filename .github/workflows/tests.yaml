@@ -47,7 +47,7 @@ jobs:
           PGUSER: postgres
           PGPASSWORD: postgres
           PGDATABASE: postgres
-          PGMAX: 10
+          PGPOOLMAX: 10
 
   benchmark:
     runs-on: ubuntu-latest
@@ -102,7 +102,7 @@ jobs:
           PGUSER: postgres
           PGPASSWORD: postgres
           PGDATABASE: postgres
-          PGMAX: 10
+          PGPOOLMAX: 10
         run: |
           bun server-postgresjs.ts &
           POSTGRES_PID=$!

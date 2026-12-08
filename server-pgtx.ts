@@ -8,7 +8,7 @@ const pool = new Pool({
   user: env.PGUSER!,
   password: env.PGPASSWORD!,
   database: env.PGDATABASE!,
-  max: Number(env.PGMAX),
+  max: Number(env.PGPOOLMAX),
 })
 
 interface User {

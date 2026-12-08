@@ -2,18 +2,10 @@ import { describe, it } from "bun:test"
 import { ErrPoolClosed, Pool } from "../src"
 import assert, { rejects } from "assert"
 
-const config = {
-    host: process.env.PGHOST!,
-    user: process.env.PGUSER!,
-    password: process.env.PGPASSWORD!,
-    database: process.env.PGDATABASE!,
-    port: Number(process.env.PGPORT),
-    logLevel: 'none',
-} as const
 
 describe("Close behavior test", async () => {
     it("should close idle connections and reset counters", async () => {
-        const pool = new Pool({ ...config, max: 2 })
+        const pool = new Pool({ max: 2 })
 
         const a = await pool.acquire()
         const b = await pool.acquire()
@@ -32,7 +24,7 @@ describe("Close behavior test", async () => {
     })
 
     it("should be safe to call close() twice", async () => {
-        const pool = new Pool({ ...config, max: 1 })
+        const pool = new Pool({ max: 1 })
 
         await pool.close()
         await pool.close()
@@ -41,7 +33,7 @@ describe("Close behavior test", async () => {
     })
 
     it("should reject everything after close", async () => {
-        const pool = new Pool({ ...config, max: 1 })
+        const pool = new Pool({  max: 1 })
         await pool.close()
 
         await rejects(async () => await pool.acquire(), ErrPoolClosed)
@@ -52,7 +44,7 @@ describe("Close behavior test", async () => {
     })
 
     it("should reject pending acquire() calls on close", async () => {
-        const pool = new Pool({ ...config, max: 1 })
+        const pool = new Pool({ max: 1 })
 
         const conn = await pool.acquire()
         const waiter = pool.acquire()
@@ -65,7 +57,7 @@ describe("Close behavior test", async () => {
     })
 
     it("should close a connection that is released after the pool is closed, without throwing", async () => {
-        const pool = new Pool({ ...config, max: 1 })
+        const pool = new Pool({ max: 1 })
 
         const conn = await pool.acquire()
         await pool.close()
@@ -77,7 +69,7 @@ describe("Close behavior test", async () => {
     })
 
     it("should keep the original result when release happens after close inside withAcquire", async () => {
-        const pool = new Pool({ ...config, max: 1 })
+        const pool = new Pool({ max: 1 })
 
         const result = await pool.withAcquire(async conn => {
             const rows = await conn.query`SELECT 6 as value`

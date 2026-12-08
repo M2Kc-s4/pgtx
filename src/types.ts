@@ -41,13 +41,13 @@ export type SSLMode = 'disable' | 'prefer' | 'require'
 export type LogLevel = "none" | "error" | "notice" | "query"
 
 export type ConnectionPartialConfig = {
-    user: string
+    user?: string
     password?: string
-    host: string
-    port: number
-    database: string
-    logLevel?: LogLevel,
-    int8toBigint?: boolean,
+    host?: string
+    port?: number
+    database?: string
+    log?: LogLevel,
+    asBigint?: boolean,
     queryTimeout?: number
     ssl?: SSLMode
     caPath?: string
@@ -59,8 +59,8 @@ export type ConnectionConfig = {
     host: string
     port: number
     database: string
-    logLevel: LogLevel,
-    int8toBigint: boolean,
+    log: LogLevel,
+    asBigint: boolean,
     queryTimeout: number
     ssl: SSLMode
     caPath?: string
@@ -76,5 +76,3 @@ export type PoolConfig = ConnectionPartialConfig & {
     defaultHandlers?: Partial<Handlers>
 }
 
-
-// protocol

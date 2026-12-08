@@ -6,15 +6,7 @@ const allTypesTableName = "all_datatypes_parsing_test"
 
 
 describe("Datatypes Test", async () => {
-    const conn = await Connection.connect({
-        host: process.env.PGHOST!,
-        user: process.env.PGUSER!,
-        password: process.env.PGPASSWORD!,
-        database: process.env.PGDATABASE!,
-        port: Number(process.env.PGPORT),
-        int8toBigint: true,
-        logLevel: 'none'
-    })
+    const conn = await Connection.connect({ asBigint: true })
 
     beforeAll(async () => {
         await conn.query`drop table ${sql.ident(allTypesTableName)}`.recover()

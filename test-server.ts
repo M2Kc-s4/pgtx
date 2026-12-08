@@ -8,7 +8,7 @@ const DB = {
   user: env.PGUSER!,
   password: env.PGPASSWORD!,
   database: env.PGDATABASE!,
-  max: Number(env.PGMAX)
+  max: Number(env.PGPOOLMAX)
 }
 
 const pgtx = new Pool(DB)

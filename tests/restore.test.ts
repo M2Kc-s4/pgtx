@@ -3,19 +3,10 @@ import assert, { rejects } from "assert"
 import { Pool } from "../src"
 import { ErrSocketFailed } from "../src/error"
 
-const config = {
-    host: process.env.PGHOST!,
-    user: process.env.PGUSER!,
-    password: process.env.PGPASSWORD!,
-    database: process.env.PGDATABASE!,
-    port: Number(process.env.PGPORT),
-    logLevel: 'none',
-} as const
-
 describe("Pool behavior test", () => {
 
     describe("Dead connections managing", async () => {
-        const pool = new Pool({ ...config, max: 2 })
+        const pool = new Pool({ max: 2 })
 
         afterAll(async () => {
             await pool.close()
@@ -109,7 +100,7 @@ describe("Pool behavior test", () => {
 
     describe("Limits and waiting", async () => {
         it("should never exceed max connections under load", async () => {
-            const pool = new Pool({ ...config, max: 2 })
+            const pool = new Pool({ max: 2 })
 
             let peak = 0
 
@@ -127,7 +118,7 @@ describe("Pool behavior test", () => {
         })
 
         it("should serve waiters in order once connections are released", async () => {
-            const pool = new Pool({ ...config, max: 1 })
+            const pool = new Pool({ max: 1 })
 
             const conn = await pool.acquire()
 
@@ -144,7 +135,7 @@ describe("Pool behavior test", () => {
         })
 
         it("should give a waiter a fresh connection when the released one is dead", async () => {
-            const pool = new Pool({ ...config, max: 1 })
+            const pool = new Pool({ max: 1 })
 
             const conn = await pool.acquire()
             const waiter = pool.acquire()
@@ -165,7 +156,7 @@ describe("Pool behavior test", () => {
         })
 
         it("should free the slot when a new connection fails to connect", async () => {
-            const pool = new Pool({ ...config, port: 1, max: 1 })
+            const pool = new Pool({ port: 1, max: 1 })
 
             await rejects(async () => await pool.acquire())
             assert.strictEqual(pool.total, 0)

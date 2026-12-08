@@ -11,6 +11,7 @@ npm install @m2k-5f/pgtx # npm
 bun add @m2k-5f/pgtx # bun
 ```
 
+
 ## Thirty seconds
 
 ```typescript
@@ -39,6 +40,19 @@ await pool.begin(async tx => {
 
 That's most of what you need to know to use it. The rest of this document is for when you want to know *why* it's fast, or you need one of the sharper tools.
 
+
+### Config from environment
+
+Every field is optional. Anything you don't pass is taken from `PG*` environment variables, then from defaults — so `new Pool()` and `Connection.connect()` work with no arguments at all:
+
+```typescript
+const pool = new Pool()                     // all from env
+const pool = new Pool({ port: 5433 })       // override one field
+```
+
+Explicit config always wins over env, env wins over defaults. See [`.env.example`](./.env.example) for the full list of variables and their defaults.
+
+
 ## Benchmarks
  
 Benchmarks run on GitHub Actions (Ubuntu, 2 vCPUs), reproducible, sources in this repo. Take CI numbers with the usual grain of salt — noisy neighbors and all that — but the gap is wide enough that it holds.
@@ -59,27 +73,37 @@ Bun.sql is Bun's own built-in driver, written in native code and generally treat
 ## The parts worth knowing about
 
 
-### Typed, fluent composition
+### Pipelining, by default
 
-Every query returns a `Future<T, PostgresError>` — a `Promise` subclass from [`fluent-future`](https://www.npmjs.com/package/fluent-future) that keeps the error type attached instead of collapsing it to `unknown`. The same chain handles both paths: transform or act on success, transform or act on failure, without a `try/catch` in sight.
+Queries started in the same tick are folded into one pipelined write automatically — no batching API, no config flag:
 
 ```typescript
-const user = await pool.query<User>`
-  SELECT * FROM users WHERE id = ${userId}
-`
-  .map(rows => rows[0])                              // success → new value
-  .tap(user => logger.info('loaded user', user.id))  // success → side effect, value untouched
-  .andThen(user =>                                   // success → new Future
-    pool.query<Post>`SELECT * FROM posts WHERE user_id = ${user.id}`
-  )
-  .recoverIf(err => err.code === '42P01', [])         // one specific error → fallback
-  .mapErr(err => new AppError(err))                   // whatever error is left → transformed
-  .tapErr(err => logger.error(err))                   // error → side effect, error untouched
+const users = conn.query<User>`SELECT * FROM users`
+const posts = conn.query<Post>`SELECT * FROM posts`
+
+const [usersResult, postsResult] = await Promise.all([users, posts])
 ```
 
-`map`, `tap`, and `andThen` never see the error; `mapErr`, `recoverIf`, and `tapErr` never see the success value — each method only touches the side it's named for, so a chain like the one above reads top to bottom without a `try/catch` breaking it up.
+Both queries go out in a single `socket.write()` and come back demuxed, in order. Whether it's 2 queries or 20, the round trip count doesn't change.
+
+Every query returns a `Future<T, PostgresError>` — a `Promise` subclass from [`fluent-future`](https://www.npmjs.com/package/fluent-future) that keeps the error type attached instead of collapsing it to `unknown`. So `Promise.all` works as you'd expect, and so does `fluent-future`'s `Bind`, which gives the same parallelism a shape suited to independent, differently-typed queries:
+
+```typescript
+// 5 queries, 2 round-trips
+const { user, posts, ...data } = await Bind({
+  user: pool.query<User>`...`,
+  config: pool.query<Config>`...`,
+  announcements: pool.query<Announcement>`...`
+}).bind({
+  posts: ({ user }) => pool.query<Post>`...`,
+  notifications: ({ user }) => pool.query<Notif>`...`
+})
+```
+
+`user` and `config` fire together, pipeline together, and resolve together — still 2 RTT total, just with the results already assembled into an object instead of an array you have to destructure by position.
 
 ---
+
 
 ### Full PostgreSQL type support
  
@@ -112,10 +136,10 @@ venue.openHours.months  // number
 For a complete list of supported PostgreSQL types, their JavaScript input/output types, and string formats, see the [PostgreSQL Data Types](./DATATYPES.md) reference.
 
  
-`int8` and `int8[]` follow the same principle at the config level: set `int8toBigint` on the pool and the values you get back — and the types you write against them — are `bigint` instead of `number`, with no manual casting at the call site:
+`int8` and `int8[]` follow the same principle at the config level: set `asBigint` on the pool and the values you get back — and the types you write against them — are `bigint` instead of `number`, with no manual casting at the call site:
  
 ```typescript
-const pool = new Pool({ ...config, int8toBigint: true })
+const pool = new Pool({ asBigint: true })
  
 const [{ total }] = await pool.query<{
   total: bigint
@@ -141,49 +165,13 @@ malformed UUID string is caught before it's encoded. Nothing is silently cast on
 behalf, so a type error is always your code's bug and never a value quietly changing shape
 on the way to the database.
 
----
-
-### Pipelining, by default
-
-Queries started in the same tick are folded into one pipelined write automatically — no batching API, no config flag:
-
-```typescript
-const users = conn.query<User>`SELECT * FROM users`
-const posts = conn.query<Post>`SELECT * FROM posts`
-
-const [usersResult, postsResult] = await Promise.all([users, posts])
-```
-
-Both queries go out in a single `socket.write()` and come back demuxed, in order. Whether it's 2 queries or 20, the round trip count doesn't change.
-
-`fluent-future`'s `Bind` gives the same parallelism a shape suited to independent, differently-typed queries:
-
-```typescript
-// 5 queries, 2 round-trips
-const { user, posts, ...data } = await Bind({
-  user: pool.query<User>`...`,
-  config: pool.query<Config>`...`,
-  announcements: pool.query<Announcement>`...`
-}).bind({
-  posts: ({ user }) => pool.query<Post>`...`,
-  notifications: ({ user }) => pool.query<Notif>`...`
-})
-```
-
-`user` and `config` fire together, pipeline together, and resolve together — still 2 RTT total, just with the results already assembled into an object instead of an array you have to destructure by position.
-
-Errors don't leak across a batch, either. If one query in a pipelined group fails — a bad column, a constraint violation — only its own `Future` rejects; the others in the same batch still resolve normally with their own rows. Nothing gets rolled back or aborted on their account, because nothing tied them together in the first place beyond sharing a socket.
-
-
 
 ## Connections and lifecycle
 
 A `Connection` is one PostgreSQL session over one socket, and it is deliberately dumb: it is single-use and never reconnects.
 
 ```typescript
-const conn = await Connection.connect({
-  host: 'localhost', port: 5432, user: 'postgres', password: 'postgres', database: 'myapp'
-})
+const conn = await Connection.connect()
 
 const users = await conn.query`SELECT * FROM users`
 await conn.close()
@@ -211,14 +199,14 @@ conn.on('close', () => metrics.inc('pg_closed'))
 | `notify` | on `NOTIFY`, with `(channel, payload)` |
 | `close` | once, when the connection ends for any reason |
 
-`conn.off(event, handler)` removes a handler. Handlers are dropped when the connection closes. `logLevel` (`'none' | 'error' | 'notice' | 'query'`) controls the built-in logger independently of them; set it to `'none'` if you only want your own handling.
+`conn.off(event, handler)` removes a handler. Handlers are dropped when the connection closes. `log` (`'none' | 'error' | 'notice' | 'query'`) controls the built-in logger independently of them; set it to `'none'` if you only want your own handling.
 
 To put the same handlers on every connection of a pool, pass `defaultHandlers`:
 
 ```typescript
 const pool = new Pool({
   ...config,
-  logLevel: 'none',
+  log: 'none',
   defaultHandlers: {
     error: err => metrics.inc('pg_errors'),
     close: () => metrics.inc('pg_closed'),
@@ -267,15 +255,6 @@ for await (const log of pool.stream<Log>`SELECT * FROM application_logs WHERE le
 }
 ```
 
-It's a real Web Streams object, so it drops straight into an HTTP response body:
-
-```typescript
-fetch(req) {
-  const stream = pool.stream`SELECT id, email FROM giant_user_table`
-  return new Response(stream, { headers: { "Content-Type": "application/json" } })
-}
-```
-
 ---
 
 ### LISTEN / NOTIFY
@@ -291,7 +270,7 @@ Receiving goes through `Listener`, a small wrapper that keeps one connection ali
 ```typescript
 import { Listener } from "@m2k-5f/pgtx"
 
-const listener = new Listener({ host: 'localhost', port: 5432, user: 'postgres', password: 'postgres', database: 'myapp' })
+const listener = new Listener()
 
 const onEvent = (payload: string) => console.log('got:', payload)
 

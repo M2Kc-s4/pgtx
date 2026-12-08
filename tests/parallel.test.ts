@@ -3,14 +3,7 @@ import assert from "assert";
 import { Connection } from "../src"; 
 
 describe("Connection Pipeline Race Condition", async () => {
-    const conn = await Connection.connect({
-        host: process.env.PGHOST!,
-        user: process.env.PGUSER!,
-        password: process.env.PGPASSWORD!,
-        database: process.env.PGDATABASE!,
-        port: Number(process.env.PGPORT),
-        logLevel: 'none'
-    })
+    const conn = await Connection.connect()
     
 
     beforeAll(async () => {

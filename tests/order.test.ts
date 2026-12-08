@@ -3,14 +3,7 @@ import { Connection } from "../src";
 import assert from "assert";
 
 describe('Query order test', async () => {
-    const conn = await Connection.connect({
-        host: process.env.PGHOST!,
-        user: process.env.PGUSER!,
-        password: process.env.PGPASSWORD!,
-        database: process.env.PGDATABASE!,
-        port: Number(process.env.PGPORT),
-        logLevel: 'none'
-    })
+    const conn = await Connection.connect()
 
     afterAll(async () => {
         await conn.close()

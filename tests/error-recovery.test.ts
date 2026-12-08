@@ -5,15 +5,7 @@ import assert from "assert"
 const table = "pipeline_error_recovery_test"
 
 describe("Error handling test", async () => {
-    const conn  = await Connection.connect({
-        host: process.env.PGHOST!,
-        user: process.env.PGUSER!,
-        password: process.env.PGPASSWORD!,
-        database: process.env.PGDATABASE!,
-        port: Number(process.env.PGPORT),
-        int8toBigint: true,
-        logLevel: 'none'
-    })
+    const conn  = await Connection.connect()
 
 
     beforeAll(async () => {

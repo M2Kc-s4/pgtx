@@ -15,7 +15,7 @@ export class Listener {
     private _retry = 0
     private _handlers = new Map<string, Set<Handler>>()
 
-    constructor(private config: ConnectionPartialConfig) {}
+    constructor(private config?: ConnectionPartialConfig) {}
 
 
     /** Subscribes `handler` to `channel`, connecting first if needed. */

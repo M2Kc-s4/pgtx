@@ -4,19 +4,10 @@ import { Connection } from "../src"
 import { Listener } from "../src/listener"
 import { ErrConnectionClosed } from "../src/error"
 
-const config = {
-    host: process.env.PGHOST!,
-    user: process.env.PGUSER!,
-    password: process.env.PGPASSWORD!,
-    database: process.env.PGDATABASE!,
-    port: Number(process.env.PGPORT),
-    logLevel: 'none' as const,
-}
-
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 describe("Listener test", async () => {
-    const notifier = await Connection.connect(config)
+    const notifier = await Connection.connect()
 
     afterAll(async () => {
         await notifier.close()
@@ -26,7 +17,7 @@ describe("Listener test", async () => {
     describe("Subscriptions", () => {
 
         it("Should connect lazily on the first listen() and deliver notifications", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             assert.strictEqual(listener['_connection'], null)
 
             const received: string[] = []
@@ -43,7 +34,7 @@ describe("Listener test", async () => {
         })
 
         it("should add channels on an already connected listener", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             const a: string[] = []
             const b: string[] = []
 
@@ -60,7 +51,7 @@ describe("Listener test", async () => {
         })
 
         it("should share one connection between concurrent listen() calls", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             const a: string[] = []
             const b: string[] = []
 
@@ -83,7 +74,7 @@ describe("Listener test", async () => {
         })
 
         it("should call every handler registered on the same channel", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             const first: string[] = []
             const second: string[] = []
 
@@ -100,7 +91,7 @@ describe("Listener test", async () => {
         })
 
         it("should not call the same handler twice when it is registered twice", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             const received: string[] = []
             const handler = (p: string) => { received.push(p) }
 
@@ -116,7 +107,7 @@ describe("Listener test", async () => {
         })
 
         it("should remove only the given handler and keep listening for the rest", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             const a: string[] = []
             const b: string[] = []
             const handlerA = (p: string) => { a.push(p) }
@@ -146,7 +137,7 @@ describe("Listener test", async () => {
         })
 
         it("should stop delivering to every handler after unlisten() without a handler", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             const a: string[] = []
             const b: string[] = []
 
@@ -167,7 +158,7 @@ describe("Listener test", async () => {
         })
 
         it("should not fail on unlisten() of an unknown channel", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             await listener.unlisten("ls_never_listened")
             
             await listener.close()
@@ -177,7 +168,7 @@ describe("Listener test", async () => {
 
     describe("Reconnect", () => {
         it("should reconnect and restore every LISTEN after the socket drops", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             const a: string[] = []
             const b: string[] = []
 
@@ -204,7 +195,7 @@ describe("Listener test", async () => {
         })
 
         it("should reconnect immediately on an explicit listen() during backoff", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             await listener.listen("ls_back_a", () => {})
 
             listener['_connection']!['_connector'].close()
@@ -236,7 +227,7 @@ describe("Listener test", async () => {
         })
 
         it("should not reconnect after close(), even during backoff", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             await listener.listen("ls_close", () => {})
 
             listener['_connection']!['_connector'].close()
@@ -255,7 +246,7 @@ describe("Listener test", async () => {
 
     describe("Close", () => {
         it("should close the underlying connection on close()", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             await listener.listen("ls_closing", () => {})
 
             const conn = listener['_connection']!
@@ -269,7 +260,7 @@ describe("Listener test", async () => {
         })
 
         it("should drop all handlers on close()", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             await listener.listen("ls_drop", () => {})
 
             await listener.close()
@@ -280,7 +271,7 @@ describe("Listener test", async () => {
         })
 
         it("should reject listen() after close()", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             await listener.close()
 
             await rejects(async () => await listener.listen("ls_after_close", () => {}), ErrConnectionClosed)
@@ -289,7 +280,7 @@ describe("Listener test", async () => {
         })
 
         it("should be safe to call close() twice", async () => {
-            const listener = new Listener(config)
+            const listener = new Listener()
             await listener.listen("ls_twice", () => {})
 
             await listener.close()

@@ -7,7 +7,7 @@ const sql = postgres({
   user: env.PGUSER,
   password: env.PGPASSWORD,
   database: env.PGDATABASE,
-  max: Number(env.PGMAX),
+  max: Number(env.PGPOOLMAX),
 })
 
 const server = Bun.serve({
