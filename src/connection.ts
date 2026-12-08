@@ -55,7 +55,7 @@ export class Connection {
     private _closing: Resolvers<Future<void, PostgresError>> | null = null
 
     private _parsed = new Map<string, Statement>()
-    private _parsing = new Map<string, Future<Statement, PostgresError>>()
+    private _parsing = new Map<string, ParseRequest>()
 
     private _txLevel = 0
 
@@ -159,16 +159,40 @@ export class Connection {
     }
 
 
-    private _createParseRequest(text: string) {
-        const parseRequest = new ParseRequest(
-            text, this.config.queryTimeout 
-        )
+    private _submitParseRequest(text: string): ParseRequest {
+        const request = new ParseRequest(text, this.config.queryTimeout)
 
-        this._connector.writeParse(parseRequest)
-        
-        this._queue.push(parseRequest)
-        
-        this._parsing.set(text, parseRequest.resolvers.future)
+        if (this._connector.isClosed) {
+            this._emitError(ErrConnectionClosed)
+            request.error(ErrConnectionClosed)
+
+            return request
+        }
+
+        this._connector.writeParse(request)
+
+        this._queue.push(request)
+        this._parsing.set(request.stmt.text, request)
+
+        return request
+    }
+
+
+    private _submitQuery(query: Query<unknown>) {
+        if (this._connector.isClosed) {
+            this._emitError(ErrConnectionClosed)
+            query.error(ErrConnectionClosed)
+            return
+        }
+
+        const err = this._connector.writeQuery(query)
+        if (err) {
+            this._emitError(err)
+            query.error(err)
+
+            return
+        }
+        this._queue.push(query)
     }
 
 
@@ -180,11 +204,6 @@ export class Connection {
      * const users = await conn.query<User>`SELECT * FROM users WHERE id = ${1}`
      */
     query<T extends Row>(templates: TemplateStringsArray, ...params: any[]) {
-        if (this.isClosed) {
-            this._emitError(ErrConnectionClosed)
-            return Err(ErrConnectionClosed)
-        }
-
         const { text, args } = compileSqlTemplate(templates, params)
 
         const parsed = this._parsed.get(text)
@@ -194,43 +213,19 @@ export class Connection {
                 parsed, args, this.config.queryTimeout
             )
 
-            const err = this._connector.writeQuery(query)
-
-            if (err) {
-                this._emitError(err)
-                query.error(err)
-            } else {
-                this._queue.push(query)
-            }
+            this._submitQuery(query)
 
             return query.resolvers.future
         }
 
+        const parsing = this._parsing.get(text) ?? this._submitParseRequest(text)
 
-        if (!this._parsing.has(text)) this._createParseRequest(text)
-    
-        const parsing = this._parsing.get(text)!
-
-        return parsing.andThen(stmt => {
+        return parsing.resolvers.future.andThen(stmt => {
             const query = new CollectQuery<T>(
                 stmt, args, this.config.queryTimeout
             )
 
-            if (this._connector.isClosed) {
-                this._emitError(ErrConnectionClosed)
-                query.error(ErrConnectionClosed)
-
-                return query.resolvers.future
-            }
-
-            const err = this._connector.writeQuery(query)
-
-            if (err) {
-                this._emitError(err)
-                query.error(err)
-            } else {
-                this._queue.push(query)
-            }
+            this._submitQuery(query)
             
             return query.resolvers.future
         })
@@ -244,11 +239,6 @@ export class Connection {
      * await conn.execute`UPDATE users SET name = ${name} WHERE id = ${id}`
      */
     execute(templates: TemplateStringsArray, ...params: any[]) {
-        if (this.isClosed) {
-            this._emitError(ErrConnectionClosed)
-            return Err(ErrConnectionClosed)
-        }
-
         const {text, args} = compileSqlTemplate(templates, params)
 
         const parsed = this._parsed.get(text)
@@ -258,43 +248,19 @@ export class Connection {
                 parsed, args, this.config.queryTimeout
             )
 
-            const err = this._connector.writeQuery(query)
-
-            if (err) {
-                this._emitError(err)
-                query.error(err)
-            } else {
-                this._queue.push(query)                
-            }
+            this._submitQuery(query)
 
             return query.resolvers.future
         }
 
-
-        if (!this._parsing.has(text)) this._createParseRequest(text)
-
-        const parsing = this._parsing.get(text)!
+        const parsing = this._parsing.get(text) ?? this._submitParseRequest(text)
         
-        return parsing.andThen(stmt => {
+        return parsing.resolvers.future.andThen(stmt => {
             const query = new ExecuteQuery(
                 stmt, args, this.config.queryTimeout
             )
 
-            if (this._connector.isClosed) {
-                this._emitError(ErrConnectionClosed) 
-                query.error(ErrConnectionClosed)
-
-                return query.resolvers.future
-            }
-
-            const err = this._connector.writeQuery(query)
-
-            if (err) {
-                this._emitError(err)
-                query.error(err)
-            } else {
-                this._queue.push(query)
-            }
+            this._submitQuery(query)
 
             return query.resolvers.future
         })
@@ -309,18 +275,9 @@ export class Connection {
      * for await (const row of conn.stream<User>`SELECT * FROM orders`) { ... }
      */
     stream<T extends Row>(templates: TemplateStringsArray, ...params: any[]) {
-        if (this.isClosed) {
-            this._emitError(ErrConnectionClosed)
-            throw ErrConnectionClosed
-        }
-        
         let controller!: ReadableStreamDefaultController<T>
 
-        const stream = new ReadableStream<T>({
-            start: c => {
-                controller = c
-            }
-        })
+        const stream = new ReadableStream<T>({start: c => {controller = c}})
 
         this._executeStream(templates, params, controller)
 
@@ -330,12 +287,6 @@ export class Connection {
 
     /** @internal Used by `Pool.stream` to run a stream on an already created controller. */
     private _executeStream<T extends Row>(templates: TemplateStringsArray, params: any[], controller: ReadableStreamDefaultController<T>) {
-        if (this.isClosed) {
-            this._emitError(ErrConnectionClosed)
-            controller.error(ErrConnectionClosed)
-            return
-        }
-
         const {text, args} = compileSqlTemplate(templates, params)
         
         const parsed = this._parsed.get(text)
@@ -346,45 +297,21 @@ export class Connection {
                 this.config.queryTimeout
             )
 
-            const err = this._connector.writeQuery(query)
-
-            if (err) {
-                this._emitError(err)
-                controller.error(err)
-            } else {
-                this._queue.push(query)
-            }
+            this._submitQuery(query)
 
             return 
         }
 
+        const parsing = this._parsing.get(text) ?? this._submitParseRequest(text)
 
-        if (!this._parsing.has(text)) this._createParseRequest(text)
-
-        const parsing = this._parsing.get(text)!
-
-        void parsing
+        void parsing.resolvers.future
             .tap(stmt => {
                 const query = new StreamQuery<T>(
                     stmt, args, controller, 
                     this.config.queryTimeout
                 )
 
-                if (this._connector.isClosed) {
-                    this._emitError(ErrConnectionClosed)
-                    controller.error(ErrConnectionClosed)
-
-                    return
-                }
-
-                const err = this._connector.writeQuery(query)
-
-                if (err) {
-                    this._emitError(err)
-                    controller.error(err)
-                } else {
-                    this._queue.push(query)
-                }
+                this._submitQuery(query)
             })
             .tapErr(err => controller.error(err))
             .recover()
