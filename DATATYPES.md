@@ -38,4 +38,4 @@
 
 `Point` is `{ x: number, y: number }`.
 
-* `int8` output depends on the `int8toBigint` configuration option.
+* `int8` output depends on the `asBigint` configuration option.

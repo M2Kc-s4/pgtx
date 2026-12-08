@@ -214,6 +214,24 @@ const pool = new Pool({
 })
 ```
 
+---
+
+### Timeouts
+
+Two independent timeouts, both optional:
+
+- **`statementTimeout`** — server-side. Sent to PostgreSQL as `statement_timeout`, so the server itself cancels queries that run longer than this and the connection stays alive (`57014 query_canceled`). Default: `30s`.
+- **`responseTimeout`** — client-side watchdog. If the server sends nothing for this long after the driver last wrote to the socket, the socket is destroyed and everything in flight rejects with `ErrSocketFailed`. Default: `0` (off) — turn it on if you want the driver to give up on a hung server instead of waiting forever.
+
+```typescript
+const pool = new Pool({
+  statementTimeout: 5_000,   // server cancels after 5s, connection survives
+  responseTimeout: 30_000,   // kill the socket if the server goes silent for 30s
+})
+```
+
+*statementTimeout* covers “this query is taking too long”; *responseTimeout* covers “the server is gone and will never answer”. They don’t overlap, and you usually want both
+
 ## Extra bits
 
 ### Transactions and nested calls

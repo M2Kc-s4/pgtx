@@ -60,7 +60,7 @@ export function resolveConnectionConfig(
     const database = input.database ?? env.PGDATABASE ?? user
 
     const log     = input.log ?? toLog(env.PGLOGLEVEL) ?? "error"
-    const asBigint     = input.asBigint ?? toBool(env.ASBIGINT) ?? false
+    const asBigint     = input.asBigint ?? toBool(env.PGASBIGINT) ?? false
     const statementTimeout = input.statementTimeout ?? toTimeout(env.PGSTATEMENTTIMEOUT) ?? 30000
     const responseTimeout = input.responseTimeout ?? toTimeout(env.PGRESPONSETIMEOUT) ?? 0
 
