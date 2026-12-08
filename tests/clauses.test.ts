@@ -16,7 +16,7 @@ describe('Clauses test', () => {
             const array = [10, "string", true, null]
             const params = createParams()
 
-            sql.array(array).mapIntoQuery(params)
+            sql.array(array).map(params)
 
             assert.deepStrictEqual(params.text, "$1, $2, $3, $4")
             assert.deepStrictEqual(params.args, [10, "string", true, null])
@@ -30,7 +30,7 @@ describe('Clauses test', () => {
             ]
             const params = createParams()
 
-            sql.array(array).mapIntoQuery(params)
+            sql.array(array).map(params)
 
             assert.equal(params.text, `static, "ident", sql fragment $1`)
             assert.deepStrictEqual(params.args, ["value"])
@@ -44,7 +44,7 @@ describe('Clauses test', () => {
             ]
             const params = createParams()
 
-            sql.array(array, " AND ").mapIntoQuery(params)
+            sql.array(array, " AND ").map(params)
 
             assert.equal(params.text, "name = $1 AND age = $2 AND 1 = 1")
             assert.deepStrictEqual(params.args, ["name", 18])
@@ -57,7 +57,7 @@ describe('Clauses test', () => {
             const entities = [{id: 123, name: "Bob"}, {id: 124, name: "Alice"}]
             const params = createParams()
 
-            sql.insert(...entities).mapIntoQuery(params)
+            sql.insert(...entities).map(params)
 
             assert.equal(params.text, `(id, name) VALUES ($1, $2), ($3, $4)`)
             assert.deepStrictEqual(params.args, [123, "Bob", 124, "Alice"])
@@ -67,7 +67,7 @@ describe('Clauses test', () => {
             const entities = [{id: 123, name: "Bob"}, {id: 124, name: undefined}]
             const params = createParams()
 
-            sql.insert(...entities).mapIntoQuery(params)
+            sql.insert(...entities).map(params)
 
             assert.equal(params.text, `(id, name) VALUES ($1, $2), ($3, DEFAULT)`)
             assert.deepStrictEqual(params.args, [123, "Bob", 124])
@@ -80,7 +80,7 @@ describe('Clauses test', () => {
             const fragment = sql.fragment`WHERE name = name`
             const params = createParams()
 
-            sql.fragment`SELECT * FROM "users" ${fragment}`.mapIntoQuery(params)
+            sql.fragment`SELECT * FROM "users" ${fragment}`.map(params)
 
             assert.equal(params.text, `SELECT * FROM "users" WHERE name = name`)
             assert.deepStrictEqual(params.args, [])
@@ -93,7 +93,7 @@ describe('Clauses test', () => {
             const params = createParams()
 
             sql.fragment`INSERT INTO users (role_id) VALUES ((${roleSelect})) WHERE id = ${1}`
-                .mapIntoQuery(params)
+                .map(params)
 
             assert.equal(
                 params.text, 
@@ -108,7 +108,7 @@ describe('Clauses test', () => {
         it('Literal test', () => {
             const params = createParams()
             
-            sql.literal("literal").mapIntoQuery(params)
+            sql.literal("literal").map(params)
 
             assert.equal(params.text, "literal")
             assert.equal(params.args.length, 0)
@@ -121,7 +121,7 @@ describe('Clauses test', () => {
             const updateMap = {id: 123, name: "Alice"}
             const params = createParams()
 
-            sql.update(updateMap).mapIntoQuery(params)
+            sql.update(updateMap).map(params)
 
             assert.equal(params.text, `id = $1, name = $2`)
             assert.deepStrictEqual(params.args, [123, "Alice"])
@@ -131,7 +131,7 @@ describe('Clauses test', () => {
             const updateMap = {id: 123, name: undefined}
             const params = createParams()
 
-            sql.update(updateMap).mapIntoQuery(params)
+            sql.update(updateMap).map(params)
 
             assert.equal(params.text, `id = $1`)
             assert.deepStrictEqual(params.args, [123])

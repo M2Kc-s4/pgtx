@@ -2,9 +2,15 @@ import { Connection } from "./connection"
 import { Queue, RingQueue } from "./queue";
 import { Begin, Future, Ok } from "fluent-future";
 import { ErrPoolClosed, PostgresError } from "./error";
-import { PoolConfig, PoolPartialConfig, Waiter } from "./types";
+import { PoolConfig, PoolPartialConfig } from "./types";
 import { Row } from "./protocol/types";
 import { resolvePoolConfig } from "./config";
+
+
+export type Waiter = {
+    resolve: (conn: Connection) => void
+    reject: (err: PostgresError) => void
+}
 
 
 /**

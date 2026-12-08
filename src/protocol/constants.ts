@@ -1,4 +1,4 @@
-import { ValueOF } from "../types"
+export type ValueOF<T extends Record<string, unknown>> = T[keyof T]
 
 export const RequestType = {
     SimpleQuery: 81, // "Q"

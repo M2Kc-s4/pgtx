@@ -1,7 +1,7 @@
-import { compileSqlTemplate, logError, logNotice, logQuery, safe } from "./utils"
+import { logError, logNotice, logQuery, safe } from "./utils"
 import { Connector } from "./protocol/connector"
 import { Queue } from "./queue"
-import { CloseHandler, ConnectionConfig, ConnectionEvent, ConnectionPartialConfig, ErrorHandler, Handlers, NoticeHandler, NotifyHandler, QueryHandler, sql } from "."
+import { CloseHandler, compileSqlTemplate, ConnectionConfig, ConnectionEvent, ConnectionPartialConfig, ErrorHandler, Handlers, NoticeHandler, NotifyHandler, QueryHandler, sql } from "."
 import { Err, Future, Ok, Resolvers } from 'fluent-future'
 import { ErrConnectionClosed, ErrSocketFailed, PostgresError } from "./error"
 import { ReadableStreamDefaultController } from "stream/web"

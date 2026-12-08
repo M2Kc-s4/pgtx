@@ -1,21 +1,4 @@
-import { Connection } from "./connection"
 import { PostgresError } from "./error"
-
-export type Branded<T, Brand> = T & {__brand: Brand}
-
-export type ValueOF<T extends Record<string, unknown>> = T[keyof T]
-
-export type ClauseStrategyParams = {
-    text: string,
-    args: any[],
-}
-
-
-export type Waiter = {
-    resolve: (conn: Connection) => void
-    reject: (err: PostgresError) => void
-}
-
 
 // handlers
 export type ConnectionEvent = "error" | "notice" | "notify" | "query" | "close"
