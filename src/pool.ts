@@ -1,10 +1,12 @@
 import { Connection } from "./connection"
 import { Queue, RingQueue } from "./queue";
 import { Begin, Future, Ok } from "fluent-future";
-import { ErrPoolClosed, PostgresError } from "./error";
+import { ErrFileReadFailed, ErrPoolClosed, PostgresError } from "./error";
 import { PoolConfig, PoolPartialConfig } from "./types";
 import { Row } from "./protocol/types";
 import { resolvePoolConfig } from "./config";
+import { compileSqlTemplate } from "./template-compiler";
+import { readFileSync } from "fs";
 
 
 export type Waiter = {
@@ -140,14 +142,21 @@ export class Pool {
             )
     }
 
-    
+
     /**
-     * Runs a one-off query on a borrowed connection.
+     * Runs a raw SQL string with `$1, $2, ...` placeholders and returns rows.
+     *
+     * The text is used as-is — no template compilation, no validation. Parameters
+     * in `args` are still bound, so passing them separately is safe; concatenating
+     * user input into `text` is not, and that's SQL injection.
+     *
+     * Prefer `query` with a tagged template unless you genuinely need a raw string
+     * (SQL from a file, generated SQL, etc).
      *
      * @example
-     * const users = await pool.query<User>`SELECT * FROM users WHERE id = ${1}`
+     * const users = await pool.raw<User>('SELECT * FROM users WHERE id = $1', [1])
      */
-    query<T extends Row>(templates: TemplateStringsArray, ...args: any[]) {
+    raw<T extends Row>(text: string, args: unknown[] = []) {
         if (!this._isOpened) return Future.reject(ErrPoolClosed)
 
         while (this._available.hasMore) {
@@ -159,14 +168,48 @@ export class Pool {
             }
 
             this._available.push(conn)
-            return conn.query<T>(templates, ...args)
+            return conn.raw<T>(text, args)
         }
 
         return this.acquire()
             .andThen(conn => {
                 this.release(conn) 
-                return conn.query<T>(templates, ...args)
+                return conn.raw<T>(text, args)
             })
+    }
+
+
+    /**
+     * Reads a SQL file and runs it as a raw query with `$1, $2, ...` placeholders.
+     *
+     * The file contents are used as-is — same caveats as {@link raw}. The file is
+     * read synchronously; if you call this often, read the file once into a
+     * constant and pass it to {@link raw} instead.
+     *
+     * @example
+     * const users = await pool.file<User>('./sql/users-by-id.sql', [1])
+     */
+    file<T extends Row>(path: string, args: unknown[] = []) {
+        let text: string
+        try {
+            text = readFileSync(path, "utf8")
+        } catch {
+            return Future.reject(ErrFileReadFailed)
+        }
+
+        return this.raw<T>(text, args)
+    }
+
+    
+    /**
+     * Runs a one-off query on a borrowed connection.
+     *
+     * @example
+     * const users = await pool.query<User>`SELECT * FROM users WHERE id = ${1}`
+     */
+    query<T extends Row>(templates: TemplateStringsArray, ...args: any[]) {
+        const { text, args: a } = compileSqlTemplate(templates, args)
+        return this.raw<T>(text, a)
     }
 
 

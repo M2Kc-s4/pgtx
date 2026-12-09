@@ -79,6 +79,10 @@ export const ErrTransactionInProgress = new PostgresError(
     "This connection has an active transaction — use the Transaction object passed into begin()'s callback instead of the Connection directly",
     'transaction_in_progress', '', "ERROR"
 )
+export const ErrFileReadFailed = new PostgresError(
+    "Failed to read SQL file",
+    'file_read_failed', '', "ERROR"
+)
 
 function describeValue(value: unknown): string {
     if (value === null) return 'null'

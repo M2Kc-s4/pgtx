@@ -3,7 +3,7 @@ import { Connector } from "./protocol/connector"
 import { Queue } from "./queue"
 import { CloseHandler, compileSqlTemplate, ConnectionConfig, ConnectionEvent, ConnectionPartialConfig, ErrorHandler, FatalHandler, Handlers, NoticeHandler, NotifyHandler, QueryHandler, sql } from "."
 import { Err, Future, Ok, Resolvers } from 'fluent-future'
-import { ErrConnectionClosed, ErrSocketFailed, PostgresError } from "./error"
+import { ErrConnectionClosed, ErrFileReadFailed, ErrSocketFailed, PostgresError } from "./error"
 import { ReadableStreamDefaultController } from "stream/web"
 import { authorizeSocket, createSocket, upgradeSocket } from "./protocol/authorization"
 import { Socket } from "net"
@@ -11,6 +11,7 @@ import { CollectQuery, ExecuteQuery, ParseRequest, Query, Request, StreamQuery }
 import { Message, Row, Statement } from "./protocol/types"
 import { MessageType } from "./protocol/constants"
 import { resolveConnectionConfig } from "./config"
+import { readFileSync } from "fs"
 
 const logLevels = {
     none: {
@@ -217,15 +218,19 @@ export class Connection {
 
 
     /**
-     * Runs a query, binding template values as `$1, $2, ...`.
-     * Parameterized queries are cached as prepared statements.
+     * Runs a raw SQL string with `$1, $2, ...` placeholders and returns rows.
+     *
+     * The text is used as-is — no template compilation, no validation. Parameters
+     * in `args` are still bound, so passing them separately is safe; concatenating
+     * user input into `text` is not, and that's SQL injection.
+     *
+     * Prefer `query` with a tagged template unless you genuinely need a raw string
+     * (SQL from a file, generated SQL, etc).
      *
      * @example
-     * const users = await conn.query<User>`SELECT * FROM users WHERE id = ${1}`
+     * const users = await conn.raw<User>('SELECT * FROM users WHERE id = $1', [1])
      */
-    query<T extends Row>(templates: TemplateStringsArray, ...params: any[]) {
-        const { text, args } = compileSqlTemplate(templates, params)
-
+    raw<T extends Row>(text: string, args: unknown[] = []) {
         const parsed = this._parsed.get(text)
 
         if (parsed) {
@@ -245,6 +250,42 @@ export class Connection {
             
             return query.resolvers.future
         })
+    }
+
+    
+    /**
+     * Reads a SQL file and runs it as a raw query with `$1, $2, ...` placeholders.
+     *
+     * The file contents are used as-is — same caveats as {@link raw}. The file is
+     * read synchronously; if you call this often, read the file once into a
+     * constant and pass it to {@link raw} instead.
+     *
+     * @example
+     * const users = await conn.file<User>('./sql/users-by-id.sql', [1])
+     */
+    file<T extends Row>(path: string, args: unknown[] = []) {
+        let text: string
+        try {
+            text = readFileSync(path, "utf8")
+        } catch {
+            return Future.reject(ErrFileReadFailed)
+        }
+
+        return this.raw<T>(text, args)
+    }
+
+
+    /**
+     * Runs a query, binding template values as `$1, $2, ...`.
+     * Parameterized queries are cached as prepared statements.
+     *
+     * @example
+     * const users = await conn.query<User>`SELECT * FROM users WHERE id = ${1}`
+     */
+    query<T extends Row>(templates: TemplateStringsArray, ...params: any[]) {
+        const { text, args } = compileSqlTemplate(templates, params)
+
+        return this.raw<T>(text, args)
     }
     
 

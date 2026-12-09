@@ -40,6 +40,8 @@ await pool.begin(async tx => {
 
 That's most of what you need to know to use it. The rest of this document is for when you want to know *why* it's fast, or you need one of the sharper tools.
 
+For the full API reference — every method, every config field, every error code — see [API.md](./API.md).
+
 
 ### Config from environment
 
@@ -345,6 +347,11 @@ await pool.query`SELECT * FROM ${sql.ident(tableName)}`
 ```
 
 Everything that goes through a tagged template is bound as `$1, $2, ...`. There's no code path where a template value becomes raw SQL text — if you need a dynamic identifier or literal, `sql.ident`/`sql.literal` exist precisely so you're never tempted to interpolate by hand.
+
+
+## API reference
+
+Every method, every config field, every error code, every `sql.*` helper — in [API.md](./API.md).
 
 
 ## What this isn't
