@@ -1,6 +1,6 @@
 {
   "name": "@m2k-5f/pgtx",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "type": "module",
   "description": "Blazing-fast PostgreSQL driver with pipeline support.",
   "files": [
@@ -9,10 +9,7 @@
   ],
   "scripts": {
     "build": "tsc",
-    "prepublishOnly": "npm run build",
-    "testGitHub": "node --import tsx --test $(find tests -name '*.test.ts')",
-    "test": "node --env-file=.env --import tsx --test ./tests/*.test.ts",
-    "benchmark": "npx tsx benchmark.ts"
+    "prepublishOnly": "npm run build"
   },
   "repository": {
     "type": "git",
@@ -22,13 +19,8 @@
     "sql",
     "postgres",
     "blazing",
-    "stream",
     "driver",
-    "pipeline",
-    "query-builder",
-    "typescript",
-    "transactions",
-    "prepared-statements"
+    "typescript"
   ],
   "author": "M2Kc-s4",
   "license": "MIT",
@@ -45,8 +37,6 @@
   },
   "devDependencies": {
     "@types/node": "^26.2.0",
-    "mitata": "^1.0.34",
-    "pg": "^8.23.0",
     "postgres": "^3.4.9",
     "tsx": "^4.23.11",
     "typescript": "^5.9.3"

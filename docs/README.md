@@ -17,13 +17,7 @@ bun add @m2k-5f/pgtx # bun
 ```typescript
 import { sql, Pool } from "@m2k-5f/pgtx"
 
-const pool = new Pool({
-  host: 'localhost',
-  port: 5432,
-  user: 'postgres',
-  password: 'postgres',
-  database: 'myapp'
-})
+const pool = new Pool()
 
 const [user] = await pool.query<User>`SELECT * FROM users WHERE id = ${1}`
 
