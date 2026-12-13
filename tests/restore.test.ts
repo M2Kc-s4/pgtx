@@ -85,7 +85,7 @@ describe("Pool behavior test", () => {
             const conn = await pool.acquire()
 
             const pending = conn.query`SELECT pg_sleep(0.5), 1 as value`
-            const assertion = rejects(async () => await pending, ErrSocketFailed)
+            const assertion = rejects(async () => await pending, ErrSocketFailed())
 
             conn['_connector']!.close()
             await assertion

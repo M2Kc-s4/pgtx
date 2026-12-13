@@ -19,7 +19,7 @@ export function createSocket({ host, port }: ConnectionConfig) {
     const socket = createConnection({host, port})
 
     socket.once('connect', () => resolve(socket))
-    socket.once('error', () => reject(ErrDatabaseNotFound))
+    socket.once('error', () => reject(ErrDatabaseNotFound()))
 
     return future
 }
@@ -32,7 +32,7 @@ export function upgradeSocket(socket: Socket, { ssl, caPath, host }: ConnectionC
 
     const writer = new Writer()
 
-    const onError = () => reject(ErrSocketFailedDuringAuth)
+    const onError = () => reject(ErrSocketFailedDuringAuth())
 
     socket.once('error', onError)
 
@@ -52,7 +52,7 @@ export function upgradeSocket(socket: Socket, { ssl, caPath, host }: ConnectionC
                 cert = caPath ? readFileSync(caPath) : undefined
             } catch {
                 socket.destroy()
-                return reject(ErrCertificateFileNotFound)
+                return reject(ErrCertificateFileNotFound())
             }
 
             const tls = connect({
@@ -75,7 +75,7 @@ export function upgradeSocket(socket: Socket, { ssl, caPath, host }: ConnectionC
             const onTlsError = () => {
                 tlsCleanup()
                 tls.destroy() 
-                reject(ErrUntrustedCertificate)
+                reject(ErrUntrustedCertificate())
             }
 
             tls.once('secureConnect', onSecureConnect)
@@ -84,13 +84,13 @@ export function upgradeSocket(socket: Socket, { ssl, caPath, host }: ConnectionC
         } else if (responseCode === 'N') {
             if (ssl === 'require') {
                 socket.destroy()
-                reject(ErrSSLDenied)
+                reject(ErrSSLDenied())
                 return
             }
             resolve(socket)
         } else {
             socket.destroy()
-            reject(ErrSocketFailedDuringAuth)
+            reject(ErrSocketFailedDuringAuth())
         }
     })
 
@@ -112,7 +112,7 @@ export function authorizeSocket(socket: Socket, config: ConnectionConfig) {
 
     const connector = new Connector(
         socket, config, handle,
-        () => reject(ErrSocketFailedDuringAuth)
+        () => reject(ErrSocketFailedDuringAuth())
     )
 
     function handle(msg: Message) {
@@ -154,7 +154,7 @@ export function authorizeSocket(socket: Socket, config: ConnectionConfig) {
 
 
             case AuthenticationCode.CleartextPassword: {
-                if (!config.password) return reject(ErrPasswordRequired)
+                if (!config.password) return reject(ErrPasswordRequired())
                 connector.writeNowait(writer.writePassword(config.password))
                 writer.clear()
             } break
@@ -162,7 +162,7 @@ export function authorizeSocket(socket: Socket, config: ConnectionConfig) {
 
             case AuthenticationCode.MD5Password: {
                 const salt = reader.readMD5Salt()
-                if (!config.password) return reject(ErrPasswordRequired)
+                if (!config.password) return reject(ErrPasswordRequired())
 
                 connector.writeNowait(writer.writePassword(
                     encryptMd5(config.password, config.user, salt)
@@ -173,7 +173,7 @@ export function authorizeSocket(socket: Socket, config: ConnectionConfig) {
             
             case AuthenticationCode.SASL: {
                 reader.readSaslMechanisms()
-                if (!config.password) return reject(ErrPasswordRequired)
+                if (!config.password) return reject(ErrPasswordRequired())
 
                 clientMessage = `n=${config.user},r=${nonce}`
 
@@ -185,7 +185,7 @@ export function authorizeSocket(socket: Socket, config: ConnectionConfig) {
             case AuthenticationCode.SASLContinue: {
                 serverMessage = reader.readSaslMessage(length)
 
-                if (!config.password) return reject(ErrPasswordRequired)
+                if (!config.password) return reject(ErrPasswordRequired())
 
                 const parts = Object.fromEntries(serverMessage.split(',').map(x => x.split('=')))
                 
@@ -195,7 +195,7 @@ export function authorizeSocket(socket: Socket, config: ConnectionConfig) {
 
                 if (!serverNonce.startsWith(nonce)) {
                     connector.close()
-                    return reject(ErrNonceMismatch)
+                    return reject(ErrNonceMismatch())
                 }
 
                 const clientFinalMessageWithoutProof = `c=biws,r=${serverNonce}`

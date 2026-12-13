@@ -42,7 +42,7 @@ export class Pool {
      * prefer `pool.query()`/`pool.begin()` where possible, they release automatically.
      */
     acquire() {       
-        if (!this._isOpened) return Future.reject(ErrPoolClosed)
+        if (!this._isOpened) return Future.reject(ErrPoolClosed())
 
         while (this._available.hasMore) {
             const conn = this._available.shift
@@ -157,7 +157,7 @@ export class Pool {
      * const users = await pool.raw<User>('SELECT * FROM users WHERE id = $1', [1])
      */
     raw<T extends Row>(text: string, args: unknown[] = []) {
-        if (!this._isOpened) return Future.reject(ErrPoolClosed)
+        if (!this._isOpened) return Future.reject(ErrPoolClosed())
 
         while (this._available.hasMore) {
             const conn = this._available.shift
@@ -194,7 +194,7 @@ export class Pool {
         try {
             text = readFileSync(path, "utf8")
         } catch {
-            return Future.reject(ErrFileReadFailed)
+            return Future.reject(ErrFileReadFailed())
         }
 
         return this.raw<T>(text, args)
@@ -215,7 +215,7 @@ export class Pool {
 
     /** Like {@link query}, but for statements that don't return rows. */
     execute(templates: TemplateStringsArray, ...params: any[]) {
-        if (!this._isOpened) return Future.reject(ErrPoolClosed)
+        if (!this._isOpened) return Future.reject(ErrPoolClosed())
 
         while (this._available.hasMore) {
             const conn = this._available.shift
@@ -244,7 +244,7 @@ export class Pool {
      * for await (const row of pool.stream<User>`SELECT * FROM orders`) { ... }
      */
     stream<T extends Row>(templates: TemplateStringsArray, ...params: any[]): ReadableStream<T> {  
-        if (!this._isOpened) throw ErrPoolClosed
+        if (!this._isOpened) throw ErrPoolClosed()
 
         while (this._available.hasMore) {
             const conn = this._available.shift
@@ -315,7 +315,7 @@ export class Pool {
         }
 
         while (this._waiting.hasMore) {
-            this._waiting.shift.reject(ErrPoolClosed)
+            this._waiting.shift.reject(ErrPoolClosed())
         }
 
         this._total = 0

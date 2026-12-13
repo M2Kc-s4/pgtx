@@ -57,29 +57,29 @@ export class PostgresError extends Error {
 }
 
 
-export const ErrNonceMismatch = new PostgresError("Protocol violation: server nonce doesn't match client nonce")
-export const ErrPasswordRequired = new PostgresError('The authorization method requires a password.')
-export const ErrSocketFailedDuringAuth = new PostgresError("Socket failed during auth")
-export const ErrSocketFailed = new PostgresError("Socket Failed")
-export const ErrConnectionNotConnected = new PostgresError("Connection not connected")
+export const ErrNonceMismatch = () => new PostgresError("Protocol violation: server nonce doesn't match client nonce")
+export const ErrPasswordRequired = () => new PostgresError('The authorization method requires a password.')
+export const ErrSocketFailedDuringAuth = () => new PostgresError("Socket failed during auth")
+export const ErrSocketFailed = () => new PostgresError("Socket Failed")
+export const ErrConnectionNotConnected = () => new PostgresError("Connection not connected")
 
-export const ErrQueryTimeout = new PostgresError('Query timeout', '57014')
+export const ErrQueryTimeout = () => new PostgresError('Query timeout', '57014')
 
-export const ErrPoolClosed = new PostgresError("Pool is closed", 'pool_closed', '', "ERROR")
+export const ErrPoolClosed = () => new PostgresError("Pool is closed", 'pool_closed', '', "ERROR")
 
-export const ErrTransactionClosed = new PostgresError("Transaction closed", "transaction_closed", '', "ERROR")
+export const ErrTransactionClosed = () => new PostgresError("Transaction closed", "transaction_closed", '', "ERROR")
 
-export const ErrConnectionClosed = new PostgresError("Connection is closed", 'connection_closed', "", "ERROR")
-export const ErrConnectionReconnecting = new PostgresError("Connection are reconnecting", "connection_reconnecting", "", "ERROR")
-export const ErrSSLDenied = new PostgresError("SSL is required but server denied it")
-export const ErrDatabaseNotFound = new PostgresError('Database with that dsn not found')
-export const ErrUntrustedCertificate = new PostgresError("Database SSL certificate is untrusted or self-signed")
-export const ErrCertificateFileNotFound = new PostgresError("The SSL certificate file specified in caPath was not found")
-export const ErrTransactionInProgress = new PostgresError(
+export const ErrConnectionClosed = () => new PostgresError("Connection is closed", 'connection_closed', "", "ERROR")
+export const ErrConnectionReconnecting = () => new PostgresError("Connection are reconnecting", "connection_reconnecting", "", "ERROR")
+export const ErrSSLDenied = () => new PostgresError("SSL is required but server denied it")
+export const ErrDatabaseNotFound = () => new PostgresError('Database with that dsn not found')
+export const ErrUntrustedCertificate = () => new PostgresError("Database SSL certificate is untrusted or self-signed")
+export const ErrCertificateFileNotFound = () => new PostgresError("The SSL certificate file specified in caPath was not found")
+export const ErrTransactionInProgress = () => new PostgresError(
     "This connection has an active transaction — use the Transaction object passed into begin()'s callback instead of the Connection directly",
     'transaction_in_progress', '', "ERROR"
 )
-export const ErrFileReadFailed = new PostgresError(
+export const ErrFileReadFailed = () => new PostgresError(
     "Failed to read SQL file",
     'file_read_failed', '', "ERROR"
 )

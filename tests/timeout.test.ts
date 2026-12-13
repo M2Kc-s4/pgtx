@@ -93,7 +93,7 @@ describe("Timeout behavior", () => {
 
                 await rejects(
                     async () => await conn.query`SELECT pg_sleep(1)`,
-                    ErrSocketFailed
+                    ErrSocketFailed()
                 )
 
                 assert.ok(conn.isClosed)
@@ -139,7 +139,7 @@ describe("Timeout behavior", () => {
 
                 for (const r of results) {
                     assert.strictEqual(r.status, "rejected")
-                    assert.strictEqual((r as PromiseRejectedResult).reason, ErrSocketFailed)
+                    assert.deepEqual((r as PromiseRejectedResult).reason, ErrSocketFailed())
                 }
 
                 assert.ok(conn.isClosed)
@@ -200,7 +200,7 @@ describe("Timeout behavior", () => {
 
                 for (const r of results) {
                     assert.strictEqual(r.status, "rejected")
-                    assert.strictEqual((r as PromiseRejectedResult).reason, ErrSocketFailed)
+                    assert.deepEqual((r as PromiseRejectedResult).reason, ErrSocketFailed())
                 }
 
                 pool.release(conn)
@@ -246,7 +246,7 @@ describe("Timeout behavior", () => {
 
                 await rejects(
                     async () => await conn.query`SELECT pg_sleep(1)`,
-                    ErrSocketFailed
+                    ErrSocketFailed()
                 )
 
                 assert.ok(conn.isClosed)

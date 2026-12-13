@@ -1,9 +1,8 @@
 import { logError, logFatal, logNotice, logQuery, safe } from "./utils"
 import { Connector } from "./protocol/connector"
 import { Queue } from "./queue"
-import { CloseHandler, compileSqlTemplate, ConnectionConfig, ConnectionEvent, ConnectionPartialConfig, ErrorHandler, FatalHandler, Handlers, NoticeHandler, NotifyHandler, QueryHandler, sql } from "."
+import { CloseHandler, compileSqlTemplate, ConnectionConfig, ConnectionEvent, ConnectionPartialConfig, ErrConnectionClosed, ErrFileReadFailed, ErrorHandler, ErrSocketFailed, FatalHandler, Handlers, NoticeHandler, NotifyHandler, PostgresError, QueryHandler, sql } from "."
 import { Err, Future, Ok, Resolvers } from 'fluent-future'
-import { ErrConnectionClosed, ErrFileReadFailed, ErrSocketFailed, PostgresError } from "./error"
 import { ReadableStreamDefaultController } from "stream/web"
 import { authorizeSocket, createSocket, upgradeSocket } from "./protocol/authorization"
 import { Socket } from "net"
@@ -180,12 +179,20 @@ export class Connection {
     }
 
 
-    private _submitParseRequest(text: string): ParseRequest {
+    private _getStatement(text: string) {
+        return this._parsed.get(text)
+    }
+
+
+    private _ensureParseRequest(text: string) {
+        const exists = this._parsing.get(text)
+        if (exists) return exists
+
         const request = new ParseRequest(text)
 
         if (this._connector.isClosed) {
-            this._emitFatal(ErrConnectionClosed)
-            request.error(ErrConnectionClosed)
+            this._emitFatal(ErrConnectionClosed())
+            request.error(ErrConnectionClosed())
 
             return request
         }
@@ -201,8 +208,8 @@ export class Connection {
 
     private _submitQuery(query: Query<unknown>) {
         if (this._connector.isClosed) {
-            this._emitFatal(ErrConnectionClosed)
-            query.error(ErrConnectionClosed)
+            this._emitFatal(ErrConnectionClosed())
+            query.error(ErrConnectionClosed())
             return
         }
 
@@ -231,19 +238,19 @@ export class Connection {
      * const users = await conn.raw<User>('SELECT * FROM users WHERE id = $1', [1])
      */
     raw<T extends Row>(text: string, args: unknown[] = []) {
-        const parsed = this._parsed.get(text)
+        const stmt = this._getStatement(text)
 
-        if (parsed) {
-            const query = new CollectQuery<T>(parsed, args)
+        if (stmt) {
+            const query = new CollectQuery<T>(stmt, args)
 
             this._submitQuery(query)
 
             return query.resolvers.future
         }
 
-        const parsing = this._parsing.get(text) ?? this._submitParseRequest(text)
+        const pending = this._ensureParseRequest(text)
 
-        return parsing.resolvers.future.andThen(stmt => {
+        return pending.resolvers.future.andThen(stmt => {
             const query = new CollectQuery<T>(stmt, args)
 
             this._submitQuery(query)
@@ -268,7 +275,7 @@ export class Connection {
         try {
             text = readFileSync(path, "utf8")
         } catch {
-            return Future.reject(ErrFileReadFailed)
+            return Future.reject(ErrFileReadFailed())
         }
 
         return this.raw<T>(text, args)
@@ -298,19 +305,19 @@ export class Connection {
     execute(templates: TemplateStringsArray, ...params: any[]) {
         const {text, args} = compileSqlTemplate(templates, params)
 
-        const parsed = this._parsed.get(text)
+        const stmt = this._getStatement(text)
 
-        if (parsed) {
-            const query = new ExecuteQuery(parsed, args)
+        if (stmt) {
+            const query = new ExecuteQuery(stmt, args)
 
             this._submitQuery(query)
 
             return query.resolvers.future
         }
 
-        const parsing = this._parsing.get(text) ?? this._submitParseRequest(text)
+        const pending = this._ensureParseRequest(text)
         
-        return parsing.resolvers.future.andThen(stmt => {
+        return pending.resolvers.future.andThen(stmt => {
             const query = new ExecuteQuery(stmt, args)
 
             this._submitQuery(query)
@@ -342,19 +349,19 @@ export class Connection {
     private _executeStream<T extends Row>(templates: TemplateStringsArray, params: any[], controller: ReadableStreamDefaultController<T>) {
         const {text, args} = compileSqlTemplate(templates, params)
         
-        const parsed = this._parsed.get(text)
+        const stmt = this._getStatement(text)
 
-        if (parsed) {
-            const query = new StreamQuery<T>(parsed, args, controller)
+        if (stmt) {
+            const query = new StreamQuery<T>(stmt, args, controller)
 
             this._submitQuery(query)
 
             return 
         }
 
-        const parsing = this._parsing.get(text) ?? this._submitParseRequest(text)
+        const pending = this._ensureParseRequest(text)
 
-        void parsing.resolvers.future
+        void pending.resolvers.future
             .tap(stmt => {
                 const query = new StreamQuery<T>(stmt, args, controller)
 
@@ -520,9 +527,9 @@ export class Connection {
 
 
     private _onClose() {
-        while (this._queue.hasMore) this._queue.shift.error(ErrSocketFailed)
+        while (this._queue.hasMore) this._queue.shift.error(ErrSocketFailed())
 
-        if (!this._closing) this._emitFatal(ErrSocketFailed)
+        if (!this._closing) this._emitFatal(ErrSocketFailed())
 
         this._parsed.clear(); this._parsing.clear()
 

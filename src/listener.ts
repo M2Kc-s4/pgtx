@@ -20,7 +20,7 @@ export class Listener {
 
     /** Subscribes `handler` to `channel`, connecting first if needed. */
     listen(channel: string, handler: Handler): Future<void, PostgresError> {
-        if (this._closed) return Err(ErrConnectionClosed)
+        if (this._closed) return Err(ErrConnectionClosed())
 
         let handlers = this._handlers.get(channel)
         if (!handlers) this._handlers.set(channel, handlers = new Set())
@@ -75,7 +75,7 @@ export class Listener {
             .andThen(conn => {
                 if (this._closed) {
                     void conn.close()
-                    return Err(ErrConnectionClosed)
+                    return Err(ErrConnectionClosed())
                 }
 
                 conn.on('notify', (channel, payload) => {

@@ -36,11 +36,11 @@ describe("Close behavior test", async () => {
         const pool = new Pool({  max: 1 })
         await pool.close()
 
-        await rejects(async () => await pool.acquire(), ErrPoolClosed)
-        await rejects(async () => await pool.query`SELECT 1`, ErrPoolClosed)
-        await rejects(async () => await pool.execute`SELECT 1`, ErrPoolClosed)
-        await rejects(async () => await pool.begin(async () => {}), ErrPoolClosed)
-        assert.throws(() => pool.stream`SELECT 1`, ErrPoolClosed)
+        await rejects(async () => await pool.acquire(), ErrPoolClosed())
+        await rejects(async () => await pool.query`SELECT 1`, ErrPoolClosed())
+        await rejects(async () => await pool.execute`SELECT 1`, ErrPoolClosed())
+        await rejects(async () => await pool.begin(async () => {}), ErrPoolClosed())
+        assert.throws(() => pool.stream`SELECT 1`, ErrPoolClosed())
     })
 
     it("should reject pending acquire() calls on close", async () => {
@@ -48,7 +48,7 @@ describe("Close behavior test", async () => {
 
         const conn = await pool.acquire()
         const waiter = pool.acquire()
-        const assertion = rejects(async () => await waiter, ErrPoolClosed)
+        const assertion = rejects(async () => await waiter, ErrPoolClosed())
 
         await pool.close()
         await assertion

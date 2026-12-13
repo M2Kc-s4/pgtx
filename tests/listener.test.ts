@@ -274,7 +274,7 @@ describe("Listener test", async () => {
             const listener = new Listener()
             await listener.close()
 
-            await rejects(async () => await listener.listen("ls_after_close", () => {}), ErrConnectionClosed)
+            await rejects(async () => await listener.listen("ls_after_close", () => {}), ErrConnectionClosed())
             
             await listener.close()
         })

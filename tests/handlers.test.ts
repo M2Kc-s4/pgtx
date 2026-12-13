@@ -1,5 +1,5 @@
 import { describe, it } from "bun:test"
-import { ErrSocketFailed, Pool } from "../src"
+import { ErrSocketFailed, Pool, PostgresError } from "../src"
 import assert, { rejects } from "assert"
 
 describe("Handlers test", async () => {
@@ -42,7 +42,7 @@ describe("Handlers test", async () => {
     })
 
     it("should report an unexpected drop as ErrSocketFailed, but not a deliberate close", async () => {
-        const errors: unknown[] = []
+        const errors: PostgresError[] = []
         const pool = new Pool({
             max: 2,
             defaultHandlers: { fatal: e => { errors.push(e) } },
@@ -56,7 +56,7 @@ describe("Handlers test", async () => {
         await new Promise(r => setTimeout(r, 100))
 
         assert.strictEqual(errors.length, 1)
-        assert.strictEqual(errors[0], ErrSocketFailed)
+        assert.strictEqual(errors[0].message, ErrSocketFailed().message)
 
         pool.release(a)
         await pool.close()   // closes idle b on purpose
