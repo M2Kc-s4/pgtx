@@ -91,10 +91,8 @@ for q in "${QUERIES[@]}"; do
       fi
 
       MD_ROWS+=("| ${q} | ${c} | ${d} | ${rps} | ${p50:-—} | ${p99:-—} | ${transfer:-—} |")
-      JSON_ENTRIES+=(
-        "{\"query\":\"${q}\",\"concurrency\":${c},\"driver\":\"${d}\",\"rps\":${rps},\"p50\":\"$(json_escape "${p50:-}")\",\"p99\":\"$(json_escape "${p99:-}")\",\"transfer\":\"$(json_escape "${transfer:-}")\",\"non2xx\":${non2xx:-0}}"
-      )
     done
+    MD_ROWS+=("|---|---:|---|---:|---:|---:|---:|")
     sleep 1
   done
 done

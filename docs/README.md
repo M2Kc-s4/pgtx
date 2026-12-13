@@ -58,18 +58,30 @@ Explicit config always wins over env, env wins over defaults. See [`.env.example
 ## Benchmarks
  
 Benchmarks run on GitHub Actions (Ubuntu, 2 vCPUs), reproducible, sources in this repo. Take CI numbers with the usual grain of salt — noisy neighbors and all that — but the gap is wide enough that it holds.
- 
-**HTTP throughput against `postgres.js` and Bun's own native `Bun.sql` driver, on Bun:**
- 
-| Connections | Pgtx | Postgres.js | Bun.sql |
-|---:|---:|---:|---:|
-| 50 | **29,252 req/s** | 14,267 req/s | 17,634 req/s |
-| 200 | **31,565 req/s** | 12,316 req/s | 19,441 req/s |
-| 500 | **32,091 req/s** | 8,806 req/s | 19,267 req/s |
- 
-Bun.sql is Bun's own built-in driver, written in native code and generally treated as the speed baseline in that ecosystem. Pgtx stays ahead of it at every concurrency level tested — the gap doesn't come from JS-vs-native, it comes from the protocol implementation.
- 
-**How:** everything you fire concurrently against the same connection gets folded into one pipelined write — Parse/Bind/Execute for every query in the batch goes out in a single `socket.write()`, and results get demuxed as they come back, in order, without buffering rows you haven't asked for yet. Prepared statements are cached and deduplicated automatically, row descriptions are cached alongside them. None of this requires you to change how you write queries.
+
+**HTTP throughput against `postgres.js` and Bun's own native `Bun.sql` driver, on Bun.** Three queries of different result sizes, 10s each, `wrk -t2`. Each cell is `req/s / p99`:
+
+| Query | Conn | Pgtx | Postgres.js | Bun.sql |
+|---|---:|---:|---:|---:|
+| `SELECT 1` | 20 | **65,356 / 0.97ms** | 30,262 / 1.88ms | 34,778 / 1.34ms |
+| | 50 | **73,542 / 1.63ms** | 26,019 / 3.66ms | 34,003 / 2.85ms |
+| | 200 | **76,635 / 4.59ms** | 17,688 / 17.33ms | 29,695 / 9.34ms |
+| | 500 | **68,983 / 10.00ms** | 13,228 / 54.63ms | 28,581 / 22.13ms |
+| | 1000 | **62,542 / 19.72ms** | 11,050 / 131.45ms | 27,734 / 49.72ms |
+| `SELECT ... LIMIT 10` | 20 | **46,294 / 1.16ms** | 8,671 / 4.19ms | 25,137 / 1.68ms |
+| | 50 | **54,280 / 1.92ms** | 8,593 / 10.17ms | 24,888 / 3.78ms |
+| | 200 | **55,303 / 5.84ms** | 7,834 / 39.97ms | 21,669 / 13.45ms |
+| | 500 | **54,214 / 13.02ms** | 7,467 / 122.87ms | 21,028 / 31.60ms |
+| | 1000 | **49,282 / 26.86ms** | 7,149 / 174.46ms | 19,975 / 67.94ms |
+| `SELECT ... LIMIT 100` | 20 | **24,553 / 1.74ms** | 4,249 / 7.74ms | 12,521 / 2.65ms |
+| | 50 | **24,817 / 3.69ms** | 4,182 / 18.29ms | 12,597 / 6.24ms |
+| | 200 | **23,155 / 11.98ms** | 4,420 / 68.11ms | 11,756 / 23.10ms |
+| | 500 | **20,314 / 33.21ms** | 4,439 / 193.68ms | 11,656 / 52.17ms |
+| | 1000 | **20,260 / 58.27ms** | 4,353 / 314.87ms | 11,343 / 114.17ms |
+
+*`req/s / p99`, 10s per run. Empty cells in the Query column mean “same as above”. Higher req/s and lower p99 are better.*
+
+Bun.sql is Bun's own built-in driver, written in native code and generally treated as the speed baseline in that ecosystem. Pgtx stays ahead of it at every concurrency level and every result size tested — the gap doesn't come from JS-vs-native, it comes from the protocol implementation.
 
 
 ## The parts worth knowing about
@@ -202,7 +214,7 @@ conn.on('close', () => metrics.inc('pg_closed'))
 | `notify` | on `NOTIFY`, with `(channel, payload)` |
 | `close` | once, when the connection ends for any reason |
 
-`conn.off(event, handler)` removes a handler. Handlers are dropped when the connection closes. `log` (`'none' | 'error' | 'notice' | 'query'`) controls the built-in logger independently of them; set it to `'none'` if you only want your own handling.
+`conn.off(event, handler)` removes a handler. Handlers are dropped when the connection closes. `log` (`'none' | 'error' | 'notice' | 'query' | 'fatal'`) controls the built-in logger independently of them; set it to `'none'` if you only want your own handling.
 
 To put the same handlers on every connection of a pool, pass `defaultHandlers`:
 
@@ -234,7 +246,9 @@ const pool = new Pool({
 })
 ```
 
-*statementTimeout* covers “this query is taking too long”; *responseTimeout* covers “the server is gone and will never answer”. They don’t overlap, and you usually want both
+*statementTimeout* covers “this query is taking too long”; *responseTimeout* covers “the server is gone and will never answer”. They don’t overlap, and you usually want both.
+
+---
 
 ## Extra bits
 
