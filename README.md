@@ -34,7 +34,7 @@ await pool.begin(async tx => {
 
 That's most of what you need to know to use it. The rest of this document is for when you want to know *why* it's fast, or you need one of the sharper tools.
 
-For the full API reference — every method, every config field, every error code — see [API.md](./API.md).
+For the full API reference — every method, every config field, every error code — see [API.md](./docs/API.md).
 
 
 ### Config from environment
@@ -46,7 +46,7 @@ const pool = new Pool()                     // all from env
 const pool = new Pool({ port: 5433 })       // override one field
 ```
 
-Explicit config always wins over env, env wins over defaults. See [`.env.example`](./.env.example) for the full list of variables and their defaults.
+Explicit config always wins over env, env wins over defaults. See [`.env.example`](./docs/.env.example) for the full list of variables and their defaults.
 
 
 ## Benchmarks
@@ -141,7 +141,7 @@ venue.openHours.months  // number
 ```
 
 
-For a complete list of supported PostgreSQL types, their JavaScript input/output types, and string formats, see the [PostgreSQL Data Types](./DATATYPES.md) reference.
+For a complete list of supported PostgreSQL types, their JavaScript input/output types, and string formats, see the [PostgreSQL Data Types](./docs/DATATYPES.md) reference.
 
  
 `int8` and `int8[]` follow the same principle at the config level: set `asBigint` on the pool and the values you get back — and the types you write against them — are `bigint` instead of `number`, with no manual casting at the call site:
@@ -359,7 +359,7 @@ Everything that goes through a tagged template is bound as `$1, $2, ...`. There'
 
 ## API reference
 
-Every method, every config field, every error code, every `sql.*` helper — in [API.md](./API.md).
+Every method, every config field, every error code, every `sql.*` helper — in [API.md](./docs/API.md).
 
 
 ## What this isn't
