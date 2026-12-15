@@ -321,7 +321,7 @@ Every error the driver produces is a `PostgresError` (extends `Error`).
 | Field | Type | Description |
 |---|---|---|
 | `message` | `string` | Human-readable message |
-| `code` | `string` | PostgreSQL SQLSTATE, or a driver-specific code (`connection_closed`, `pool_closed`, `file_read_failed`, ...) |
+| `code` | `string` | PostgreSQL SQLSTATE |
 | `detail` | `string` | Server-provided detail |
 | `severity` | `string` | `ERROR`, `FATAL`, `PANIC` |
 | `where` | `string` | Server-provided context |
@@ -336,10 +336,9 @@ Every error the driver produces is a `PostgresError` (extends `Error`).
 | Constant | Code | When |
 |---|---|---|
 | `ErrConnectionClosed` | `connection_closed` | query on a closed connection |
-| `ErrSocketFailed` | — | socket dropped mid-query |
 | `ErrPoolClosed` | `pool_closed` | pool used after `close()` |
+| `ErrSocketFailed` | — | socket dropped mid-query |
 | `ErrFileReadFailed` | `file_read_failed` | `raw`/`file` couldn't read the file |
-| `ErrQueryTimeout` | `57014` | server-side `statement_timeout` |
 | `ErrPasswordRequired` | — | auth method requires a password |
 | `ErrSSLDenied` | — | `ssl: 'require'` but server said no |
 | `ErrUntrustedCertificate` | — | TLS verification failed |

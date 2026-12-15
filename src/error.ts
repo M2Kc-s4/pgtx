@@ -4,9 +4,9 @@ import { handlers } from "./protocol/datatypes"
 export class PostgresError extends Error {
     constructor(
         public override message: string, 
+        public severity: string = 'ERROR',
         public code: string = 'undeclared', 
         public detail: string = '', 
-        public severity: string = '',
         public where: string = '',
         public hint: string = '',          
         public position: string = '',      
@@ -16,73 +16,26 @@ export class PostgresError extends Error {
         super(message)
         this.name = "PostgresError"
     }
-
-    get isParseError(): boolean {
-        return (
-            this.code.startsWith('42') || 
-            this.code === '26000'         
-        )
-    }
-
-    get isBindError(): boolean {
-        return (
-            this.code.startsWith('22') || 
-            this.code === '0A000'         
-        )
-    }
-
-    get isPlanInvalidationError(): boolean {
-        return this.code === '0A000' || this.code === '42P05'   
-    }
-
-    get shouldInvalidateStatementCache(): boolean {
-        return this.isParseError || this.isBindError || this.isPlanInvalidationError
-    }
-
-    get isConstraintViolation(): boolean {
-        return this.code.startsWith('23')
-    }
-
-    get isDeadlock(): boolean {
-        return this.code === '40P01'
-    }
-
-    get isTimeout(): boolean {
-        return this.code === '57014'
-    }
-
-    get isConnectionFailure(): boolean {
-        return this.code.startsWith('08') || (this.code.startsWith('57') && this.code !== '57014')
-    }
 }
 
 
-export const ErrNonceMismatch = () => new PostgresError("Protocol violation: server nonce doesn't match client nonce")
-export const ErrPasswordRequired = () => new PostgresError('The authorization method requires a password.')
-export const ErrSocketFailedDuringAuth = () => new PostgresError("Socket failed during auth")
-export const ErrSocketFailed = () => new PostgresError("Socket Failed")
-export const ErrConnectionNotConnected = () => new PostgresError("Connection not connected")
+// FATAL Auth
+export const ErrNonceMismatch = () => new PostgresError("Protocol violation: server nonce doesn't match client nonce", "FATAL")
+export const ErrPasswordRequired = () => new PostgresError('The authorization method requires a password.', "FATAL")
+export const ErrSocketFailedDuringAuth = () => new PostgresError("Socket failed during auth", "FATAL")
+export const ErrSSLDenied = () => new PostgresError("SSL is required but server denied it", "FATAL")
+export const ErrDatabaseNotFound = () => new PostgresError('Database with that dsn not found', "FATAL")
+export const ErrUntrustedCertificate = () => new PostgresError("Database SSL certificate is untrusted or self-signed", "FATAL")
+export const ErrCertificateFileNotFound = () => new PostgresError("The SSL certificate file specified in caPath was not found", "FATAL")
 
-export const ErrQueryTimeout = () => new PostgresError('Query timeout', '57014')
+// FATAL
+export const ErrSocketFailed = () => new PostgresError("Socket Failed", "FATAL")
 
-export const ErrPoolClosed = () => new PostgresError("Pool is closed", 'pool_closed', '', "ERROR")
+// Query errors
+export const ErrPoolClosed = () => new PostgresError("Pool is closed")
+export const ErrConnectionClosed = () => new PostgresError("Connection is closed")
+export const ErrFileReadFailed = () => new PostgresError("Failed to read SQL file")
 
-export const ErrTransactionClosed = () => new PostgresError("Transaction closed", "transaction_closed", '', "ERROR")
-
-export const ErrConnectionClosed = () => new PostgresError("Connection is closed", 'connection_closed', "", "ERROR")
-export const ErrConnectionReconnecting = () => new PostgresError("Connection are reconnecting", "connection_reconnecting", "", "ERROR")
-export const ErrSSLDenied = () => new PostgresError("SSL is required but server denied it")
-export const ErrDatabaseNotFound = () => new PostgresError('Database with that dsn not found')
-export const ErrUntrustedCertificate = () => new PostgresError("Database SSL certificate is untrusted or self-signed")
-export const ErrCertificateFileNotFound = () => new PostgresError("The SSL certificate file specified in caPath was not found")
-export const ErrTransactionInProgress = () => new PostgresError(
-    "This connection has an active transaction — use the Transaction object passed into begin()'s callback instead of the Connection directly",
-    'transaction_in_progress', '', "ERROR"
-)
-export const ErrFileReadFailed = () => new PostgresError(
-    "Failed to read SQL file",
-    'file_read_failed', '', "ERROR"
-)
 
 function describeValue(value: unknown): string {
     if (value === null) return 'null'
@@ -118,19 +71,19 @@ export function createBindTypeError(index: number, expectedType: DataType, actua
     const info = handlers[expectedType]
 
     const expectedPgType = info?.pgType ?? `oid ${expectedType}`
-    const expectedJsShape = info?.jsShape ?? '(тип не описан в справочнике)'
+    const expectedJsShape = info?.jsShape ?? '(undefined type)'
 
     const message =
-        `Bind error: Parameter $${position} type mismatch. ` +
-        `Expected PostgreSQL type "${expectedPgType}" (${expectedJsShape}), received: ${describeValue(actualValue)}.`
+        `Parameter $${position} type mismatch.` +
+        ``
 
     return new PostgresError(
         message,
-        '22000',
-        `Parameter $${position} failed client-side binary validation for pg type "${expectedPgType}".`,
         'ERROR',
-        'writeBind() inside driver',
-        `Pass a value matching ${expectedJsShape} for $${position}.`,
+        '22000',
+        `Expected PostgreSQL type "${expectedPgType}" (${expectedJsShape}), received: ${describeValue(actualValue)}.`,
+        'Parameter $${position}',
+        '',
         '',
         expectedPgType,
     )

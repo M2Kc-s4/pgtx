@@ -212,9 +212,9 @@ export class Reader {
 
         return new PostgresError(
             message, 
+            severity, 
             code, 
             detail, 
-            severity, 
             where, 
             hint, 
             position, 

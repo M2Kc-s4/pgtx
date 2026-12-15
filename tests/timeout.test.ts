@@ -5,11 +5,6 @@ import { ErrSocketFailed } from "../src/error"
 
 describe("Timeout behavior", () => {
 
-    // ---------------------------------------------------------------------
-    // statementTimeout — server-side, PostgreSQL cancels the query,
-    // connection stays alive.
-    // ---------------------------------------------------------------------
-
     describe("statementTimeout", () => {
         describe("per-connection value", () => {
             const pool = new Pool({ statementTimeout: 5000, max: 1 })
