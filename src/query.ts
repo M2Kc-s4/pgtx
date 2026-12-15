@@ -1,5 +1,5 @@
-import { Future, Resolvers } from "fluent-future";
-import { ErrQueryTimeout, PostgresError } from "./error";
+import { Future } from "fluent-future";
+import { PostgresError } from "./error";
 import { Row, Statement } from "./protocol/types";
 import { EMPTY_ARRAY } from "./protocol/constants";
 
