@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
-# Benchmark matrix: 3 drivers × 3 queries × 5 concurrency levels = 45 runs.
+# Benchmark matrix: 4 drivers × 3 queries × 5 concurrency levels = 60 runs.
 # Requires: an already running bench server, wrk, curl.
 # Writes results/bench.md, results/bench.json, results/raw/*.txt
 #
@@ -14,7 +14,7 @@ BENCH_HOST="${BENCH_HOST:-localhost}"
 BENCH_PORT="${BENCH_PORT:-3000}"
 BASE_URL="http://${BENCH_HOST}:${BENCH_PORT}"
 
-DRIVERS=(pgtx postgresjs bunsql)
+DRIVERS=(pgtx postgresjs bunsql postgrejs)
 QUERIES=(simple users10 users100)
 CONCURRENCY=(20 50 200 500 1000)
 
@@ -81,6 +81,7 @@ for q in "${QUERIES[@]}"; do
 
       rps=$(parse_wrk "$raw" rps)
       transfer=$(parse_wrk "$raw" transfer)
+      avg=$(parse_wrk "$raw" avg)
       p50=$(parse_wrk "$raw" p50)
       p99=$(parse_wrk "$raw" p99)
       non2xx=$(parse_wrk "$raw" non2xx)
@@ -91,6 +92,7 @@ for q in "${QUERIES[@]}"; do
       fi
 
       MD_ROWS+=("| ${q} | ${c} | ${d} | ${rps} | ${p50:-—} | ${p99:-—} | ${transfer:-—} |")
+      JSON_ENTRIES+=("{\"query\":\"$(json_escape "$q")\",\"concurrency\":${c},\"driver\":\"$(json_escape "$d")\",\"rps\":${rps},\"avg\":\"$(json_escape "${avg:-}")\",\"p50\":\"$(json_escape "${p50:-}")\",\"p99\":\"$(json_escape "${p99:-}")\",\"transfer\":\"$(json_escape "${transfer:-}")\",\"non2xx\":${non2xx:-0}}")
     done
     MD_ROWS+=("|---|---:|---|---:|---:|---:|---:|")
     sleep 1

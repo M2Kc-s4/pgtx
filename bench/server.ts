@@ -1,5 +1,6 @@
 import { Pool } from "../src"
 import postgres from "postgres"
+import { Pool as PostgreJsPool } from "postgrejs"
 
 const DB = {
     host: process.env.PGHOST!,
@@ -13,6 +14,7 @@ const DB = {
 const pgtx = new Pool(DB)
 const pg = postgres(DB)
 const bunSql = new Bun.SQL(DB)
+const postgrejs = new PostgreJsPool({...DB, pipeline: true})
 
 const SQL = {
     simple:   "SELECT 1 AS res",
@@ -30,6 +32,10 @@ async function runPostgresJs(q: QueryName) {
 }
 async function runBunSql(q: QueryName) {
     return bunSql.unsafe(SQL[q])
+}
+async function runPostgreJs(q: QueryName) {
+    const res = await postgrejs.query(SQL[q], { rowDecoder: "object" })
+    return res.rows
 }
 
 
@@ -54,6 +60,10 @@ const server = Bun.serve({
         "/bunsql/simple":   async () => json(await runBunSql("simple")),
         "/bunsql/users10":  async () => json(await runBunSql("users10")),
         "/bunsql/users100": async () => json(await runBunSql("users100")),
+
+        "/postgrejs/simple":   async () => json(await runPostgreJs("simple")),
+        "/postgrejs/users10":  async () => json(await runPostgreJs("users10")),
+        "/postgrejs/users100": async () => json(await runPostgreJs("users100")),
     },
 
     error(err) {
@@ -67,6 +77,7 @@ process.on("SIGINT", async () => {
     await pgtx.close()
     await pg.end()
     await bunSql.close()
+    await postgrejs.close()
     server.stop()
     process.exit(0)
 })
