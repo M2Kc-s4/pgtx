@@ -1,8 +1,8 @@
 {
-  "name": "@m2k-5f/pgtx",
+  "name": "@blazing-corp/pgtx",
   "version": "3.4.1",
   "type": "module",
-  "description": "Blazing-fast PostgreSQL driver with pipeline support.",
+  "description": "The fastest zero-copy PostgreSQL wire-protocol driver for Bun written in pure TypeScript.",
   "files": [
     "dist",
     "README.md"

@@ -138,8 +138,6 @@ A long-lived connection dedicated to `LISTEN`/`NOTIFY`. Keeps one connection ali
 Don't use `Pool` for `LISTEN`: a subscription lives on one specific connection, and pooled connections are shared and replaced when they die. `Listener` is the wrapper that owns that one connection.
 
 ```typescript
-import { Listener } from "@m2k-5f/pgtx"
-
 const listener = new Listener()
 const onEvent = (payload: string) => console.log('got:', payload)
 

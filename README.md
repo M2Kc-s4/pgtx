@@ -1,21 +1,21 @@
 # Pgtx
 
-[![Tests](https://github.com/M2K-5F/pgtx/actions/workflows/tests.yaml/badge.svg)](https://github.com/M2K-5F/pgtx/actions/workflows/tests.yaml)
-[![npm version](https://img.shields.io/npm/v/@m2k-5f/pgtx.svg)](https://www.npmjs.com/package/@m2k-5f/pgtx)
+[![Tests](https://github.com/Blazing-Corporation/pgtx/actions/workflows/tests.yaml/badge.svg)](https://github.com/Blazing-Corporation/pgtx/actions/workflows/tests.yaml)
+[![npm version](https://img.shields.io/npm/v/@blazing-corp/pgtx.svg)](https://www.npmjs.com/package/@blazing-corp/pgtx)
 
 A PostgreSQL driver for Node.js \| Bun. Built for regular applications, not for people who need four different flavors of the same stream implementation or a config object with forty optional fields you'll never touch.
 
 ```bash
-npm install @m2k-5f/pgtx # npm
+npm install @blazing-corp/pgtx # npm
 
-bun add @m2k-5f/pgtx # bun
+bun add @blazing-corp/pgtx # bun
 ```
 
 
 ## Thirty seconds
 
 ```typescript
-import { sql, Pool } from "@m2k-5f/pgtx"
+import { sql, Pool } from "@blazing-corp/pgtx"
 
 const pool = new Pool()
 
@@ -120,7 +120,7 @@ Pgtx uses PostgreSQL's binary protocol directly, so types aren't passed through 
 ```typescript
 import type {
   PgPoint, PgLine, PgLineSegment, PgBox, PgPath, PgPolygon, PgInterval
-} from "@m2k-5f/pgtx"
+} from "@blazing-corp/pgtx"
  
 const [venue] = await pool.query<{
   id: number
@@ -298,7 +298,7 @@ await pool.execute`SELECT pg_notify(${'user_events'}, ${JSON.stringify({ id: 42 
 Receiving goes through `Listener`, a small wrapper that keeps one connection alive: when it dies, it opens a new one with backoff and re-issues `LISTEN` for every channel.
 
 ```typescript
-import { Listener } from "@m2k-5f/pgtx"
+import { Listener } from "@blazing-corp/pgtx"
 
 const listener = new Listener()
 
