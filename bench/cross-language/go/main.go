@@ -108,7 +108,7 @@ func main() {
 
 	for i := 0; i < 20; i++ {
 		for _, sql := range []string{sqlSimple, sqlUsers10, sqlUsers100} {
-			if _, err := pool.Query(context.Background(), sql, int32(0)); err != nil {
+			if _, err := pool.Exec(context.Background(), sql, int32(0)); err != nil {
 				log.Fatalf("warmup %s: %v", sql, err)
 			}
 		}
