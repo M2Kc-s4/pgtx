@@ -18,14 +18,6 @@ const SQL = {
 
 type QueryName = keyof typeof SQL
 
-const handle = (q: QueryName) => async () => {
-    try {
-        return Response.json(await pool.raw(SQL[q], [0]))
-    } catch (err: any) {
-        return Response.json({ error: err?.message ?? String(err) }, { status: 500 })
-    }
-}
-
 await Promise.all(
     Array.from({ length: 20 }, () =>
         Promise.all((Object.keys(SQL) as QueryName[]).map(q => pool.raw(SQL[q], [0])))
@@ -36,9 +28,16 @@ const server = Bun.serve({
     port: 3000,
     routes: {
         "/": () => new Response("ok"),
-        "/pgtx/simple":   handle("simple"),
-        "/pgtx/users10":  handle("users10"),
-        "/pgtx/users100": handle("users100"),
+        "/pgtx/simple":   async () => Response.json(await pool.raw(SQL.simple, [0])),
+        "/pgtx/users10":  async () => Response.json(await pool.raw(SQL.users10, [0])),
+        "/pgtx/users100": async () => Response.json(await pool.raw(SQL.users100, [0])),
+    },
+    error(err) {
+        console.error(err)
+        return Response.json(
+            { error: err?.message ?? String(err) },
+            { status: 500 }
+        )
     },
 })
 

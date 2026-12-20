@@ -1,8 +1,9 @@
 use axum::{extract::State, http::StatusCode, routing::get, Json, Router};
 use deadpool_postgres::{Config, Pool, PoolConfig, Runtime};
-use serde_json::{json, Map, Value};
+use serde::Serialize;
+use serde_json::json;
 use std::sync::Arc;
-use tokio_postgres::{types::Type, NoTls};
+use tokio_postgres::NoTls;
 
 const SQL_SIMPLE: &str = "SELECT $1::int AS res";
 const SQL_USERS10: &str = "SELECT id, name, balance FROM bench_users WHERE id > $1 ORDER BY id LIMIT 10";
@@ -13,31 +14,61 @@ const POOL_SIZE: usize = 20;
 type Db = Arc<Pool>;
 type BoxErr = Box<dyn std::error::Error + Send + Sync>;
 
-async fn run(pool: &Pool, sql: &str) -> Result<Value, BoxErr> {
+#[derive(Serialize)]
+struct SimpleResult {
+    res: i32,
+}
+
+#[derive(Serialize)]
+struct BenchUser {
+    id: i32,
+    name: String,
+    balance: i32,
+}
+
+async fn query_simple(pool: &Pool, sql: &str) -> Result<Vec<SimpleResult>, BoxErr> {
     let client = pool.get().await?;
     let stmt = client.prepare_cached(sql).await?;
     let rows = client.query(&stmt, &[&0i32]).await?;
-    let cols = stmt.columns();
 
     let mut out = Vec::with_capacity(rows.len());
     for row in &rows {
-        let mut obj = Map::with_capacity(cols.len());
-        for (i, col) in cols.iter().enumerate() {
-            let v = if *col.type_() == Type::INT4 {
-                row.try_get::<_, Option<i32>>(i)?.map_or(Value::Null, |v| json!(v))
-            } else {
-                row.try_get::<_, Option<String>>(i)?.map_or(Value::Null, |v| json!(v))
-            };
-            obj.insert(col.name().to_string(), v);
-        }
-        out.push(Value::Object(obj));
+        out.push(SimpleResult {
+            res: row.try_get::<_, Option<i32>>(0)?.unwrap_or(0),
+        });
     }
-    Ok(Value::Array(out))
+    Ok(out)
 }
 
-async fn respond(pool: &Pool, sql: &str) -> (StatusCode, Json<Value>) {
-    match run(pool, sql).await {
-        Ok(v) => (StatusCode::OK, Json(v)),
+async fn query_users(pool: &Pool, sql: &str) -> Result<Vec<BenchUser>, BoxErr> {
+    let client = pool.get().await?;
+    let stmt = client.prepare_cached(sql).await?;
+    let rows = client.query(&stmt, &[&0i32]).await?;
+
+    let mut out = Vec::with_capacity(rows.len());
+    for row in &rows {
+        out.push(BenchUser {
+            id: row.try_get::<_, Option<i32>>(0)?.unwrap_or(0),
+            name: row.try_get::<_, Option<String>>(1)?.unwrap_or_default(),
+            balance: row.try_get::<_, Option<i32>>(2)?.unwrap_or(0),
+        });
+    }
+    Ok(out)
+}
+
+async fn respond_simple(pool: &Pool, sql: &str) -> (StatusCode, Json<serde_json::Value>) {
+    match query_simple(pool, sql).await {
+        Ok(v) => (StatusCode::OK, Json(json!(v))),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        ),
+    }
+}
+
+async fn respond_users(pool: &Pool, sql: &str) -> (StatusCode, Json<serde_json::Value>) {
+    match query_users(pool, sql).await {
+        Ok(v) => (StatusCode::OK, Json(json!(v))),
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "error": e.to_string() })),
@@ -75,15 +106,15 @@ async fn main() {
         .route("/", get(|| async { "ok" }))
         .route(
             "/tokio/simple",
-            get(|State(p): State<Db>| async move { respond(&p, SQL_SIMPLE).await }),
+            get(|State(p): State<Db>| async move { respond_simple(&p, SQL_SIMPLE).await }),
         )
         .route(
             "/tokio/users10",
-            get(|State(p): State<Db>| async move { respond(&p, SQL_USERS10).await }),
+            get(|State(p): State<Db>| async move { respond_users(&p, SQL_USERS10).await }),
         )
         .route(
             "/tokio/users100",
-            get(|State(p): State<Db>| async move { respond(&p, SQL_USERS100).await }),
+            get(|State(p): State<Db>| async move { respond_users(&p, SQL_USERS100).await }),
         )
         .with_state(db);
 

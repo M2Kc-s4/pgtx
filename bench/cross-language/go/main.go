@@ -17,6 +17,16 @@ const (
 	sqlUsers100 = "SELECT id, name, balance FROM bench_users WHERE id > $1 ORDER BY id LIMIT 100"
 )
 
+type BenchUser struct {
+	ID      int32  `json:"id"      db:"id"`
+	Name    string `json:"name"    db:"name"`
+	Balance int32  `json:"balance" db:"balance"`
+}
+
+type SimpleResult struct {
+	Res int32 `json:"res" db:"res"`
+}
+
 var pool *pgxpool.Pool
 
 func getEnv(key, fallback string) string {
@@ -26,27 +36,24 @@ func getEnv(key, fallback string) string {
 	return fallback
 }
 
-func query(sql string) ([]map[string]any, error) {
+func queryUsers(sql string) ([]BenchUser, error) {
 	rows, err := pool.Query(context.Background(), sql, int32(0))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	fields := rows.FieldDescriptions()
-	results := make([]map[string]any, 0, 16)
-	for rows.Next() {
-		vals, err := rows.Values()
-		if err != nil {
-			return nil, err
-		}
-		row := make(map[string]any, len(fields))
-		for i, f := range fields {
-			row[f.Name] = vals[i]
-		}
-		results = append(results, row)
+	return pgx.CollectRows(rows, pgx.RowToStructByName[BenchUser])
+}
+
+func querySimple(sql string) ([]SimpleResult, error) {
+	rows, err := pool.Query(context.Background(), sql, int32(0))
+	if err != nil {
+		return nil, err
 	}
-	return results, rows.Err()
+	defer rows.Close()
+
+	return pgx.CollectRows(rows, pgx.RowToStructByName[SimpleResult])
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
@@ -55,9 +62,20 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 	json.NewEncoder(w).Encode(data)
 }
 
-func handle(sql string) http.HandlerFunc {
+func handleUsers(sql string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		res, err := query(sql)
+		res, err := queryUsers(sql)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, res)
+	}
+}
+
+func handleSimple(sql string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		res, err := querySimple(sql)
 		if err != nil {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return
@@ -88,13 +106,20 @@ func main() {
 	}
 	defer pool.Close()
 
+	for i := 0; i < 20; i++ {
+		for _, sql := range []string{sqlSimple, sqlUsers10, sqlUsers100} {
+			if _, err := pool.Query(context.Background(), sql, int32(0)); err != nil {
+				log.Fatalf("warmup %s: %v", sql, err)
+			}
+		}
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
-	mux.HandleFunc("/pgx/simple", handle(sqlSimple))
-	mux.HandleFunc("/pgx/users10", handle(sqlUsers10))
-	mux.HandleFunc("/pgx/users100", handle(sqlUsers100))
+	mux.HandleFunc("/pgx/simple", handleSimple(sqlSimple))
+	mux.HandleFunc("/pgx/users10", handleUsers(sqlUsers10))
+	mux.HandleFunc("/pgx/users100", handleUsers(sqlUsers100))
 
-	p := getEnv("GO_BENCH_PORT", "3001")
-	log.Printf("go bench server on http://localhost:%s", p)
-	log.Fatal(http.ListenAndServe(":"+p, mux))
+	log.Printf("go bench server on http://localhost:%d", 3001)
+	log.Fatal(http.ListenAndServe(":"+"3001", mux))
 }
