@@ -1,4 +1,4 @@
-import { Pool } from "../src"
+import { Pool } from "../../src"
 import postgres from "postgres"
 import { Pool as PostgreJsPool } from "postgrejs"
 
@@ -17,24 +17,24 @@ const bunSql = new Bun.SQL(DB)
 const postgrejs = new PostgreJsPool({...DB, pipeline: true})
 
 const SQL = {
-    simple:   "SELECT 1 AS res",
-    users10:  "SELECT id, name, balance FROM bench_users ORDER BY id LIMIT 10",
-    users100: "SELECT id, name, balance FROM bench_users ORDER BY id LIMIT 100",
+    simple:   "SELECT $1::int AS res",
+    users10:  "SELECT id, name, balance FROM bench_users WHERE id > $1 ORDER BY id LIMIT 10",
+    users100: "SELECT id, name, balance FROM bench_users WHERE id > $1 ORDER BY id LIMIT 100",
 } as const
 
 type QueryName = keyof typeof SQL
 
 async function runPgtx(q: QueryName) {
-    return pgtx.raw(SQL[q])
+    return pgtx.raw(SQL[q], [0])
 }
 async function runPostgresJs(q: QueryName) {
-    return pg.unsafe(SQL[q])
+    return pg.unsafe(SQL[q], [0])
 }
 async function runBunSql(q: QueryName) {
-    return bunSql.unsafe(SQL[q])
+    return bunSql.unsafe(SQL[q], [0])
 }
 async function runPostgreJs(q: QueryName) {
-    const res = await postgrejs.query(SQL[q], { rowDecoder: "object" })
+    const res = await postgrejs.query(SQL[q], { rowDecoder: "object" , params: [0]})
     return res.rows
 }
 

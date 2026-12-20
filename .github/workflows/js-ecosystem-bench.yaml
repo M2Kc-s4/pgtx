@@ -1,0 +1,98 @@
+name: JS-Ecosystem Drivers Benchmark
+
+on:
+  workflow_dispatch:
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:latest
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build
+        run: bun run build
+
+      - name: Install wrk and psql client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wrk postgresql-client
+
+      - name: Seed database
+        run: |
+          PGPASSWORD=postgres psql -h localhost -p 5432 -U postgres -d postgres -c "
+            DROP TABLE IF EXISTS bench_users;
+            CREATE TABLE bench_users (id SERIAL PRIMARY KEY, name TEXT, balance INT);
+            INSERT INTO bench_users (name, balance)
+            SELECT 'User ' || i, floor(random() * 1000) FROM generate_series(1, 1000) s(i);
+          "
+
+      - name: Start bench server
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
+          PGPOOLMAX: 20
+          BENCH_PORT: 3000
+        run: |
+          bun bench/js-ecosystem/server.ts > server.log 2>&1 &
+          echo "SERVER_PID=$!" >> $GITHUB_ENV
+
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:3000/ >/dev/null; then
+              echo "server up after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "server did not start within 60s" >&2
+          cat server.log >&2
+          exit 1
+
+      - name: Run benchmark
+        env:
+          BENCH_HOST: localhost
+          BENCH_PORT: 3000
+        run: bash bench/js-ecosystem/bench.sh
+
+      - name: Stop bench server
+        if: always()
+        run: |
+          if [ -n "${SERVER_PID:-}" ]; then
+            kill "$SERVER_PID" 2>/dev/null || true
+          fi
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: |
+            results/
+            server.log
+          retention-days: 30

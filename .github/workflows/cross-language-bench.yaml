@@ -1,9 +1,7 @@
-name: Database Drivers Benchmark
+name: Cross-Language Drivers Benchmark
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
 
 jobs:
   benchmark:
@@ -32,11 +30,24 @@ jobs:
         with:
           bun-version: latest
 
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: bench/cross-language/go/go.mod
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install dependencies
         run: bun install
 
-      - name: Build
-        run: bun run build
+      - name: Build Go server
+        working-directory: bench/cross-language/go
+        run: go build -o bench-go .
+
+      - name: Build Rust server
+        working-directory: bench/cross-language/rust
+        run: cargo build --release
 
       - name: Install wrk and psql client
         run: |
@@ -52,49 +63,53 @@ jobs:
             SELECT 'User ' || i, floor(random() * 1000) FROM generate_series(1, 1000) s(i);
           "
 
-      - name: Start bench server
+      - name: Start bench servers
         env:
           PGHOST: localhost
           PGPORT: 5432
           PGUSER: postgres
           PGPASSWORD: postgres
           PGDATABASE: postgres
-          PGPOOLMAX: 20
-          BENCH_PORT: 3000
         run: |
-          bun bench/server.ts > server.log 2>&1 &
-          echo "SERVER_PID=$!" >> $GITHUB_ENV
+          bun bench/cross-language/ts/server.ts > pgtx.log 2>&1 &
+          P1=$!
+          ./bench/cross-language/go/bench-go > go.log 2>&1 &
+          P2=$!
+          ./bench/cross-language/rust/target/release/pgtx-bench-rust > rust.log 2>&1 &
+          P3=$!
+          echo "PIDS=$P1 $P2 $P3" >> $GITHUB_ENV
 
-          for i in $(seq 1 60); do
-            if curl -sf http://localhost:3000/ >/dev/null; then
-              echo "server up after ${i}s"
-              exit 0
+          for port in 3000 3001 3002; do
+            ok=0
+            for i in $(seq 1 60); do
+              if curl -sf http://localhost:$port/ >/dev/null; then ok=1; break; fi
+              sleep 1
+            done
+            if [ "$ok" != "1" ]; then
+              echo "server on $port did not start within 60s" >&2
+              cat pgtx.log go.log rust.log >&2
+              exit 1
             fi
-            sleep 1
           done
-          echo "server did not start within 60s" >&2
-          cat server.log >&2
-          exit 1
 
       - name: Run benchmark
-        env:
-          BENCH_HOST: localhost
-          BENCH_PORT: 3000
-        run: bash bench/bench.sh
+        run: bash bench/cross-language/bench.sh
 
-      - name: Stop bench server
+      - name: Stop bench servers
         if: always()
         run: |
-          if [ -n "${SERVER_PID:-}" ]; then
-            kill "$SERVER_PID" 2>/dev/null || true
-          fi
+          for pid in ${PIDS:-}; do
+            kill "$pid" 2>/dev/null || true
+          done
 
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: benchmark-results
+          name: benchmark-results-cross-language
           path: |
             results/
-            server.log
+            pgtx.log
+            go.log
+            rust.log
           retention-days: 30
