@@ -105,15 +105,15 @@ async fn main() {
     let router = Router::new()
         .route("/", get(|| async { "ok" }))
         .route(
-            "/tokio/simple",
+            "/simple",
             get(|State(p): State<Db>| async move { respond_simple(&p, SQL_SIMPLE).await }),
         )
         .route(
-            "/tokio/users10",
+            "/users10",
             get(|State(p): State<Db>| async move { respond_users(&p, SQL_USERS10).await }),
         )
         .route(
-            "/tokio/users100",
+            "/users100",
             get(|State(p): State<Db>| async move { respond_users(&p, SQL_USERS100).await }),
         )
         .with_state(db);

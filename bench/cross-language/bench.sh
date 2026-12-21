@@ -3,8 +3,8 @@ set -euo pipefail
 
 BENCH_HOST="${BENCH_HOST:-localhost}"
 
-DRIVERS=(pgtx pgx tokio)
-declare -A PORTS=( [pgtx]=3000 [pgx]=3001 [tokio]=3002 )
+DRIVERS=(pgx bunsql tokio pgtx)
+declare -A PORTS=( [pgtx]=3000 [pgx]=3001 [tokio]=3002 [bunsql]=3003 )
 QUERIES=(simple users10 users100)
 CONCURRENCY=(20 50 200 500 1000)
 
@@ -18,7 +18,7 @@ mkdir -p "$RAW_DIR"
 echo "Warming up ..."
 for d in "${DRIVERS[@]}"; do
   for q in "${QUERIES[@]}"; do
-    curl -sf "http://${BENCH_HOST}:${PORTS[$d]}/${d}/${q}" >/dev/null || true
+    curl -sf "http://${BENCH_HOST}:${PORTS[$d]}/${q}" >/dev/null || true
   done
 done
 sleep 1
@@ -48,7 +48,7 @@ for q in "${QUERIES[@]}"; do
   for c in "${CONCURRENCY[@]}"; do
     for d in "${DRIVERS[@]}"; do
       RUN=$((RUN + 1))
-      url="http://${BENCH_HOST}:${PORTS[$d]}/${d}/${q}"
+      url="http://${BENCH_HOST}:${PORTS[$d]}/${q}"
       raw="$RAW_DIR/${d}-${q}-${c}.txt"
 
       echo "  [${RUN}/${TOTAL}] ${q} c=${c} ${d} ..."

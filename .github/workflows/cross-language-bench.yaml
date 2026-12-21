@@ -77,9 +77,12 @@ jobs:
           P2=$!
           ./bench/cross-language/rust/target/release/pgtx-bench-rust > rust.log 2>&1 &
           P3=$!
-          echo "PIDS=$P1 $P2 $P3" >> $GITHUB_ENV
+          bun ./bench/cross-language/bunsql/server.ts > bunsql.log 2>&1 &
+          P4=$!
 
-          for port in 3000 3001 3002; do
+          echo "PIDS=$P1 $P2 $P3 $P4" >> $GITHUB_ENV
+
+          for port in 3000 3001 3002 3003; do
             ok=0
             for i in $(seq 1 60); do
               if curl -sf http://localhost:$port/ >/dev/null; then ok=1; break; fi
@@ -87,7 +90,7 @@ jobs:
             done
             if [ "$ok" != "1" ]; then
               echo "server on $port did not start within 60s" >&2
-              cat pgtx.log go.log rust.log >&2
+              cat pgtx.log go.log rust.log bunsql.log >&2
               exit 1
             fi
           done
@@ -112,4 +115,5 @@ jobs:
             pgtx.log
             go.log
             rust.log
+            bunsql.log
           retention-days: 30

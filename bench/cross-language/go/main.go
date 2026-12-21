@@ -116,9 +116,9 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
-	mux.HandleFunc("/pgx/simple", handleSimple(sqlSimple))
-	mux.HandleFunc("/pgx/users10", handleUsers(sqlUsers10))
-	mux.HandleFunc("/pgx/users100", handleUsers(sqlUsers100))
+	mux.HandleFunc("/simple", handleSimple(sqlSimple))
+	mux.HandleFunc("/users10", handleUsers(sqlUsers10))
+	mux.HandleFunc("/users100", handleUsers(sqlUsers100))
 
 	log.Printf("go bench server on http://localhost:%d", 3001)
 	log.Fatal(http.ListenAndServe(":"+"3001", mux))

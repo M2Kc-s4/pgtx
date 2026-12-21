@@ -28,9 +28,9 @@ const server = Bun.serve({
     port: 3000,
     routes: {
         "/": () => new Response("ok"),
-        "/pgtx/simple":   async () => Response.json(await pool.raw(SQL.simple, [0])),
-        "/pgtx/users10":  async () => Response.json(await pool.raw(SQL.users10, [0])),
-        "/pgtx/users100": async () => Response.json(await pool.raw(SQL.users100, [0])),
+        "/simple":   async () => Response.json(await pool.raw(SQL.simple, [0])),
+        "/users10":  async () => Response.json(await pool.raw(SQL.users10, [0])),
+        "/users100": async () => Response.json(await pool.raw(SQL.users100, [0])),
     },
     error(err) {
         console.error(err)
